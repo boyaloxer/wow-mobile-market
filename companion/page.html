@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>WoW Mobile companion</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0a0b0f;color:#f2f3f7;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:620px;margin:0 auto;padding:44px 24px 60px}h1{font-size:26px;margin:0 0 4px}h2{font-size:15px;color:#9a9ca8;font-weight:600;margin:34px 0 10px}
+.sub{color:#9a9ca8;margin:0}.card{background:#17191f;border-radius:16px;padding:18px 20px;margin-top:14px}
+.top{display:flex;align-items:center;gap:14px;margin-top:26px}.dot{width:12px;height:12px;border-radius:50%;background:#2bd28a;flex:none}.dot.off{background:#6d6f7a}.dot.bad{background:#ff5c54}
+.top b{font-size:18px;display:block}.top .sub{font-size:14px}.top button{margin-left:auto}
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.nums b{display:block;font-size:22px}.nums span{color:#9a9ca8;font-size:13px}
+label{display:block;font-size:14px;color:#9a9ca8;margin:16px 0 6px}label:first-child{margin-top:0}
+input[type=text]{width:100%;background:#24262e;border:1px solid #33353f;color:inherit;border-radius:10px;padding:10px 12px;font:14px "Segoe UI",system-ui,sans-serif}input:focus-visible,button:focus-visible{outline:2px solid #8b7bff;outline-offset:2px}
+input[type=range]{width:100%;accent-color:#7d6bff}button{background:#7d6bff;color:#fff;border:0;border-radius:10px;padding:9px 16px;font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}button.soft{background:#24262e;color:#f2f3f7}
+.row{display:flex;gap:10px;margin-top:16px;align-items:center}#msg{font-size:14px;color:#9a9ca8}.log{font-size:14px;color:#b9bbc6;white-space:pre-line}a{color:#a99dff}
+</style><main>
+<h1>WoW Mobile companion</h1><p class="sub">Keeps the prices in your phone's Market app up to date.</p>
+<div class="top" role="status"><i class="dot" id="dot"></i><div><b id="head">Starting</b><span class="sub" id="line"></span></div><button id="pause" class="soft">Pause</button></div>
+<div class="card nums"><div><b id="items">0</b><span>items with prices</span></div><div><b id="read">0</b><span>with full details</span></div><div><b id="hour">0</b><span>pages read this hour</span></div></div>
+<h2>See new prices in the game</h2><div class="card">WoW reads the prices when you log in. While playing, type <b>/reload</b> to get the newest ones. The first time, restart WoW completely.</div>
+<h2>Settings</h2><div class="card">
+<label for="house">Your auction house: its page on wowauctions.net</label><input type="text" id="house" spellcheck="false">
+<label for="addons">AddOns folder</label><input type="text" id="addons" spellcheck="false">
+<label for="hourly">Pages an hour: <b id="hn"></b></label><input type="range" id="hourly" min="1" max="30">
+<div class="row"><button id="save">Save</button><span id="msg" role="alert"></span></div></div>
+<h2>Lately</h2><div class="card log" id="log">Nothing yet.</div>
+<p class="sub" style="font-size:14px;margin-top:26px">Prices come from <a href="https://www.wowauctions.net" target="_blank" rel="noreferrer">wowauctions.net</a>. You can close this page: the companion keeps running. Open it again to come back here.</p>
+<div class="row"><button id="quit" class="soft">Quit the companion</button></div></main>
+<script>
+const key="{{KEY}}",$=i=>document.getElementById(i);let v,dirty=false,gone=false
+const ago=t=>{const m=Math.round((Date.now()/1000-t)/60);return m<1?"just now":m<60?m+" min ago":m<2880?Math.round(m/60)+" h ago":Math.round(m/1440)+" days ago"}
+const inn=t=>{const s=t-Date.now()/1000;return s<5?"now":s<90?"in "+Math.round(s)+" s":s<5400?"in "+Math.round(s/60)+" min":"in "+Math.round(s/3600)+" h"}
+async function draw(){if(gone)return;try{v=await(await fetch("/state")).json()}catch{$("dot").className="dot off";$("head").textContent="Not running";$("line").textContent="Start the companion again.";return}
+const bad=v.WriteErr||v.State;$("dot").className="dot"+(v.Paused?" off":bad?" bad":"")
+$("head").textContent=v.State=="blocked"?"Stopped by the site":v.Paused?"Paused":v.WriteErr?"Can't write the prices":v.State?"Having trouble":"Running"
+$("line").textContent=v.State=="blocked"?(v.Why+(v.Paused?". It won't try again by itself.":". It tries again "+inn(v.Next)+".")):v.Paused?"No pages are being read.":v.WriteErr?v.WriteErr:v.State?v.Why+". Next try "+inn(v.Next)+".":(v.Prices?"Prices from "+ago(v.Prices)+". ":"")+"Next page "+inn(v.Next)+"."
+$("items").textContent=v.Items;$("read").textContent=v.Read;$("hour").textContent=v.Hour;$("pause").textContent=v.Paused?"Go on":"Pause"
+if(!dirty){$("house").value=v.House;$("addons").value=v.AddOns;$("hourly").value=v.Hourly;$("hn").textContent=v.Hourly}
+$("log").textContent=v.Log&&v.Log.length?v.Log.join("\n"):"Nothing yet."}
+const post=(p,b)=>fetch(p,{method:"POST",headers:{"X-Key":key},body:JSON.stringify(b||{})})
+for(const i of["house","addons","hourly"])$(i).oninput=()=>{dirty=true;$("hn").textContent=$("hourly").value;$("msg").textContent=""}
+$("save").onclick=async()=>{const r=await post("/set",{house:$("house").value,addons:$("addons").value,hourly:+$("hourly").value});if(r.ok){dirty=false;$("msg").textContent="Saved."}else $("msg").textContent=(await r.text()).trim();draw()}
+$("pause").onclick=async()=>{await post("/set",{paused:!v.Paused});draw()}
+$("quit").onclick=async()=>{await post("/quit");gone=true;$("dot").className="dot off";$("head").textContent="Closed";$("line").textContent="Start the companion again when you need it."}
+draw();setInterval(draw,3000)
+</script></html>

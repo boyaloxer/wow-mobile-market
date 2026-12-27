@@ -66,7 +66,8 @@ function M.Learn()
 		if id and class then
 			it.icon, it.class, it.sub = icon, class, sub
 			it.slot = tonumber((ask("GetItemInventoryTypeByID", it.id))) or it.slot
-			ask("RequestLoadItemDataByID", it.id) -- its name in the player's language
+			it.slot = it.slot or 0
+			if not ask("GetItemNameByID", it.id) and not (M.LIVE and GetLocale() == "enUS") then ask("RequestLoadItemDataByID", it.id) end -- its name in the player's language
 		else
 			table.remove(M.items, i)
 			M.byID[it.id] = nil
@@ -112,18 +113,26 @@ function M.Series(price, hours, n)
 	for i = 1, n do out[i] = price(hours * (n - i) / (n - 1)) end
 	return out
 end
+-- the same questions Live.lua answers from real prices
+function M.Span() return math.huge end
+function M.Back(_, hours) return hours end
+function M.Known() return 1000 end
+function M.Move(it, hours) return M.Price(it, 0) / M.Price(it, hours) - 1 end
+function M.Note() return "These are sample prices, made up to try the app. Run the WoW Mobile companion on your PC for real ones." end
+
 -- the items a test lets through, the biggest rise first. how: "up", "down", "price" or "name"
 function M.Sorted(hours, how, test)
 	local l = {}
 	for _, it in ipairs(M.items) do
 		if not test or test(it) then
 			local now = M.Price(it, 0)
-			l[#l + 1] = { it = it, now = now, move = now / M.Price(it, hours) - 1, name = M.Name(it) }
+			l[#l + 1] = { it = it, now = now, move = M.Move(it, hours), name = M.Name(it) }
 		end
 	end
 	table.sort(l, function(a, b)
 		if how == "name" and a.name ~= b.name then return a.name < b.name end
 		if how == "price" and a.now ~= b.now then return a.now > b.now end
+		if not a.move ~= not b.move then return a.move ~= nil end -- unknown ones last
 		if a.move ~= b.move then if how == "down" then return a.move < b.move end return a.move > b.move end
 		return a.it.id < b.it.id
 	end)
