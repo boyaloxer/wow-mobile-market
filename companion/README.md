@@ -1,6 +1,6 @@
 # WoW Mobile companion
 
-A small Windows program that keeps the prices in the phone's **Market** app up to date. An addon can't go online, so this
+A small program for Windows and Mac (macOS 13 or newer) that keeps the prices in the phone's **Market** app up to date. An addon can't go online, so this
 gets the prices and writes them to a file the game loads.
 
 **Data by [Umbral Market](https://umbralmarket.com/forever)**, from its free [price API](https://umbralmarket.com/forever/developers).
@@ -13,9 +13,14 @@ published again: every companion gets its own, so never ship a `Data.lua`.
 - When asked to wait it waits, also after a restart. When something fails it tries again later and later.
 - Writes only the addon folder `WoWMobile_MarketData` (about 6 MB). The game loads it when the Market app is opened.
   It reads the starred items from the phone's saved settings.
-- Its own page (http://127.0.0.1:47616) can only be reached from this computer. Settings are in `%AppData%\WoWMobileCompanion`.
+- Its own page (http://127.0.0.1:47616) can only be reached from this computer. Settings are in
+  `%AppData%\WoWMobileCompanion`, on a Mac `~/Library/Application Support/WoWMobileCompanion`.
 
 WoW reads newer prices after `/reload`. Items with random suffixes ("of the Bear") are left out.
 
-Build: `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o "WoW Mobile Companion.exe" .`
+Both downloads: `python3 package.py` puts them in `dist`. It needs Go and Pillow, and
+[rcodesign](https://github.com/indygreg/apple-platform-rs/releases) for the Mac app. Neither one is signed by a known publisher,
+so Windows and macOS warn the first time; the read-me in each says what to click. CurseForge takes no programs in addon files:
+offer these somewhere else, such as GitHub's releases.
+
 Test: `go test ./...`

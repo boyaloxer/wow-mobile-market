@@ -15,15 +15,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
 )
 
-const version = "0.2"
+const version = "0.3"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -252,14 +250,16 @@ func (a *app) saveSettings() {
 	}
 }
 
+// where WoW Forever keeps its addons: the usual places, or else the likeliest one for the player to correct
 func findAddOns() string {
-	for _, d := range []string{`C:\Program Files (x86)`, `C:\Program Files`, `C:\Games`, `C:`, `D:`, `D:\Games`, `D:\Program Files (x86)`, `E:`, `E:\Games`} {
-		p := d + `\World of Warcraft\_forever_\Interface\AddOns`
+	at := wowPlaces()
+	for _, p := range at {
+		p = filepath.Join(p, "World of Warcraft", "_forever_", "Interface", "AddOns")
 		if st, err := os.Stat(p); err == nil && st.IsDir() {
 			return p
 		}
 	}
-	return `C:\Program Files (x86)\World of Warcraft\_forever_\Interface\AddOns`
+	return filepath.Join(at[0], "World of Warcraft", "_forever_", "Interface", "AddOns")
 }
 
 func newApp(dir, base string) *app {
@@ -397,13 +397,10 @@ func (a *app) nudgeIfDue(before house) {
 	}
 }
 
-func openBrowser(u string) {
-	if runtime.GOOS == "windows" {
-		exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
-	}
-}
-
 func main() {
+	if standAlone() {
+		return
+	}
 	conf, err := os.UserConfigDir()
 	if err != nil {
 		log.Fatal(err)

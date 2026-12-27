@@ -1,0 +1,57 @@
+"""Makes the two downloads. python3 package.py [folder]   (needs go and pillow; rcodesign, if there, signs the Mac app ad hoc)"""
+import io, os, re, shutil, struct, subprocess, sys, tempfile, zipfile
+from PIL import Image
+HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "dist")
+NAME = "WoW Mobile Companion"; VERSION = re.search(r'version = "(.+?)"', open(os.path.join(HERE, "main.go")).read())[1]
+ABOUT = """WoW Mobile Companion %s
+
+Keeps the prices in your phone's Market app up to date. You need the WoW Mobile and WoW Mobile Market addons.
+
+%s
+A page opens in your browser. Pick your region, realm type and faction there, and check the AddOns folder.
+Then restart WoW once. After that, /reload in the game brings in newer prices.
+
+You can close the page: the companion keeps running. Open it again to get the page back. "Quit" is at the bottom of the page.
+It doesn't start by itself with your computer.
+
+Prices by Umbral Market, https://umbralmarket.com/forever
+"""
+WIN = """1. Put "WoW Mobile Companion.exe" anywhere you like and open it.
+2. The first time, Windows may say "Windows protected your PC", because the program isn't signed.
+   Click "More info", then "Run anyway".
+"""
+MAC = """Needs macOS 13 or newer.
+
+1. Drag "WoW Mobile Companion" to your Applications folder and open it.
+2. The first time, your Mac will stop it, because the app isn't signed with Apple. Close that message, open
+   System Settings > Privacy & Security, scroll down and click "Open Anyway" next to the companion's name.
+"""
+def build(system, arch, to, flags=""):
+    subprocess.run(["go", "build", "-trimpath", "-ldflags", "-s -w " + flags, "-o", to, "."], cwd=HERE, check=True, env={**os.environ, "GOOS": system, "GOARCH": arch, "CGO_ENABLED": "0"}); return open(to, "rb").read()
+def fat(*slices): # one Mac program for both kinds of Mac
+    head, body, at = struct.pack(">II", 0xCAFEBABE, len(slices)), b"", 1 << 14
+    for cpu, sub, b in slices:
+        head += struct.pack(">5I", cpu, sub, at, len(b), 14); pad = -len(b) % (1 << 14); body += b + bytes(pad); at += len(b) + pad
+    return head + bytes((1 << 14) - len(head)) + body
+def pack(file, items):
+    with zipfile.ZipFile(os.path.join(OUT, file), "w", zipfile.ZIP_DEFLATED) as z:
+        for name, data, mode in items:
+            i = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)); i.create_system = 3; i.external_attr = (0o100000 | mode) << 16; i.compress_type = zipfile.ZIP_DEFLATED; z.writestr(i, data)
+    print(file, os.path.getsize(os.path.join(OUT, file)) // 1024, "KB")
+
+os.makedirs(OUT, exist_ok=True)
+with tempfile.TemporaryDirectory() as t:
+    exe = build("windows", "amd64", t + "/w.exe", "-H windowsgui")
+    pack(f"WoW-Mobile-Companion-{VERSION}-Windows.zip", [(NAME + ".exe", exe, 0o755), ("Read me.txt", (ABOUT % (VERSION, WIN)).replace("\n", "\r\n"), 0o644)])
+    app = f"{t}/{NAME}.app"; os.makedirs(app + "/Contents/MacOS"); os.makedirs(app + "/Contents/Resources")
+    main = app + "/Contents/MacOS/companion"
+    open(main, "wb").write(fat((0x01000007, 3, build("darwin", "amd64", t + "/x")), (0x0100000C, 0, build("darwin", "arm64", t + "/a")))); os.chmod(main, 0o755)
+    b = io.BytesIO(); Image.open(os.path.join(HERE, "..", "Media", "icon.tga")).convert("RGBA").resize((512, 512), Image.LANCZOS).save(b, "ICNS"); open(app + "/Contents/Resources/icon.icns", "wb").write(b.getvalue())
+    keys = {"CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "io.github.boyaloxer.wowmobile.companion", "CFBundleExecutable": "companion", "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL",
+            "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION, "LSMinimumSystemVersion": "13.0"}
+    open(app + "/Contents/Info.plist", "w").write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n'
+        + "".join(f"<key>{k}</key><string>{v}</string>\n" for k, v in keys.items()) + "<key>LSUIElement</key><true/>\n</dict></plist>\n")
+    if shutil.which("rcodesign"): subprocess.run(["rcodesign", "sign", app], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else: print("no rcodesign: the Mac app is not signed at all, and newer Macs may call it damaged")
+    files = [os.path.join(d, f) for d, _, fs in os.walk(app) for f in fs]
+    pack(f"WoW-Mobile-Companion-{VERSION}-Mac.zip", [(os.path.relpath(f, t), open(f, "rb").read(), 0o755 if f == main else 0o644) for f in sorted(files)] + [("Read me.txt", ABOUT % (VERSION, MAC), 0o644)])
