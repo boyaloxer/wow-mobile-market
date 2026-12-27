@@ -1,7 +1,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.5", author = "WoW Mobile", start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.6", author = "WoW Mobile", start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -64,17 +64,32 @@ end
 local function kindOf(it) return (M.Place(it):match("([^>]+)$") or "Item"):gsub("^ ", "") .. "" end -- the last step: "Herb"
 local function watched(it) for i, n in ipairs(app.db.watch) do if n == it.id then return i end end end
 
--- a row: picture, name, small line, price and change
+-- pointing at an item shows the game's own tooltip: what it is, what it does, what a recipe makes
+local function tips(f, which)
+	f:HookScript("OnEnter", function(self)
+		local it = which()
+		if not it or not GameTooltip.SetItemByID then return end
+		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+		if pcall(GameTooltip.SetItemByID, GameTooltip, it.id) then GameTooltip:Show() else GameTooltip:Hide() end
+		self.tip = true
+	end)
+	local function away(self) if self.tip then self.tip = nil GameTooltip:Hide() end end
+	f:HookScript("OnLeave", away)
+	f:HookScript("OnHide", away)
+end
+
+-- a row: picture, name, small line, price and change. A long name takes two lines and the row grows with it.
 local function itemRow(parent)
 	local b = UI.Button(parent, { text = "", style = "plain", width = W, height = 60, onClick = function(self) app:Open("item", self.it) end })
 	local pic = face(b, 38)
 	pic:SetPoint("LEFT", b, "LEFT", 0, 0)
-	local name = UI.Text(b, "", { size = 14, weight = "medium", width = 204 })
-	name:SetPoint("LEFT", b, "LEFT", 48, 9)
+	tips(b, function() return b.it end)
+	local name = UI.Text(b, "", { size = 14, weight = "medium", width = 204, lines = 2 })
+	name:SetPoint("TOPLEFT", b, "TOPLEFT", 48, -12)
 	local sub = UI.Text(b, "", { size = 11, color = "sub", width = 84 })
-	sub:SetPoint("LEFT", b, "LEFT", 48, -10)
+	sub:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 48, 13)
 	local spark = M.Spark(b, 92, 15)
-	spark:SetPoint("LEFT", b, "LEFT", 146, -11)
+	spark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 146, 12)
 	local price = UI.Text(b, "", { size = 14, weight = "medium", justify = "RIGHT", width = 72 })
 	price:SetPoint("RIGHT", b, "RIGHT", 0, 9)
 	local move = UI.Text(b, "", { size = 12, weight = "medium", justify = "RIGHT", width = 72 })
@@ -88,6 +103,7 @@ local function itemRow(parent)
 		local seen = M.Back(it, hours)
 		setFace(pic, it)
 		name:SetText(M.Name(it))
+		self:SetHeight(name:GetStringHeight() > 25 and 80 or 60)
 		sub:SetText(BreakUpLargeNumbers(M.Listed(it, 0)) .. " listed")
 		price:SetText(M.Money(now))
 		move:SetText(percent(p))
@@ -217,21 +233,22 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 	about:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -52)
 	if M.LIVE then s:Add(box, 14) else box:Hide() end
 	-- the first one large, with its chart
+	local first
 	local card = CreateFrame("Button", nil, s.body)
 	card:SetSize(W, 196)
 	UI.Box(card, 16, "surface")
 	local pic = face(card, 40)
 	pic:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -14)
-	local name = UI.Text(card, "", { size = 14, weight = "bold", width = 178 })
+	tips(card, function() return first end)
+	local name = UI.Text(card, "", { size = 14, weight = "bold", width = 166, lines = 2 })
 	name:SetPoint("TOPLEFT", card, "TOPLEFT", 64, -16)
 	local place = UI.Text(card, "", { size = 11, color = "sub", width = 150 })
-	place:SetPoint("TOPLEFT", card, "TOPLEFT", 64, -38)
+	place:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -5)
 	local rise = UI.Text(card, "", { size = 18, weight = "bold", justify = "RIGHT", width = 76 })
 	rise:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -14)
 	local price = UI.Text(card, "", { size = 12, color = "sub", justify = "RIGHT", width = 100 })
 	price:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -38)
 	local chart
-	local first
 	chart = M.Chart(card, W - 28, 96, function(v, ago)
 		if not chart or not chart.d then return end
 		local now = v or chart.d.values[#chart.d.values]
@@ -262,12 +279,14 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 		end
 		card:SetShown(up[1] ~= nil)
 		none:SetShown(up[1] == nil)
+		none:SetText(app.db.noise > 0 and M.LIVE and "Nothing to show. Slide the noise filter to the left to see more." or "Nothing has gone up in this time.")
 		if up[1] then
 			local it = table.remove(up, 1).it
 			local same = first == it
 			first = it
 			setFace(pic, it)
 			name:SetText(M.Name(it))
+			card:SetHeight(name:GetStringHeight() > 25 and 212 or 196)
 			place:SetText(kindOf(it))
 			local hours = M.Back(it, r[2])
 			chart:Set({ values = M.Series(function(h) return M.Price(it, h) end, hours, 83), color = "good", hours = hours }, fresh == true and same)
@@ -306,12 +325,16 @@ app:AddScreen("item", { title = "", build = function(body)
 	local headline = CreateFrame("Frame", nil, s.body)
 	headline:SetSize(W, 40)
 	local pic = face(headline, 38)
-	pic:SetPoint("LEFT")
-	local kind = UI.Text(headline, "", { size = 13, color = "sub", width = 170 })
-	kind:SetPoint("LEFT", headline, "LEFT", 48, 0)
+	pic:SetPoint("TOPLEFT", headline, "TOPLEFT", 0, -1)
+	local name = UI.Text(headline, "", { size = 15, weight = "bold", width = 192, lines = 3 })
+	name:SetPoint("TOPLEFT", headline, "TOPLEFT", 48, -2)
+	local kind = UI.Text(headline, "", { size = 12, color = "sub", width = 192 })
+	kind:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
+	headline:EnableMouse(true)
+	tips(headline, function() return body.it end)
 	local function tool(glyph, x, fn)
 		local b = UI.IconButton(headline, { glyph = glyph, size = 34, color = "sub", background = "raised", onClick = fn })
-		b:SetPoint("RIGHT", headline, "RIGHT", x, 0)
+		b:SetPoint("TOPRIGHT", headline, "TOPRIGHT", x, -3)
 		return b
 	end
 	local star, bell
@@ -420,9 +443,11 @@ app:AddScreen("item", { title = "", build = function(body)
 	end
 	function body.Fill()
 		local it = body.it
-		body:SetTitle(M.Name(it))
+		body:SetTitle(kindOf(it))
+		name:SetText(M.Name(it))
+		headline:SetHeight(math.max(40, name:GetStringHeight() + 22))
 		setFace(pic, it)
-		kind:SetText(kindOf(it) .. "\n" .. (M.LIVE and M.Ago(M.at) or "Sample prices"))
+		kind:SetText(M.LIVE and "Price from " .. M.Ago(M.at) or "Sample prices")
 		-- the days that are known, newest first
 		local list, d = {}, 0
 		while #list <= DAYS and d < 90 do
