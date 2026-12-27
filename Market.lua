@@ -1,8 +1,9 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.4", author = "WoW Mobile", start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.5", author = "WoW Mobile", start = "main",
 	onInit = function(app)
+		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
 		app.db.watch = app.db.watch or { 13468, 12360, 14047, 13444, 7078 }
 		app.db.bells = app.db.bells or {} -- item id -> the price when it was set
@@ -55,7 +56,11 @@ end
 
 local function range() for _, r in ipairs(M.RANGES) do if r[1] == app.db.range then return r end end return M.RANGES[1] end
 local function change(now, before) local p = (now / before - 1) * 100 return p, p >= 0 and "good" or "danger" end
-local function percent(p) if not p then return "-" end return ("%s%.1f%%"):format(p >= 0 and "+" or "-", math.abs(p)) end
+local function percent(p)
+	if not p then return "-" end
+	local sign, a = p >= 0 and "+" or "-", math.abs(p)
+	return sign .. (a < 100 and ("%.1f"):format(a) or BreakUpLargeNumbers(math.floor(a + .5))) .. "%"
+end
 local function kindOf(it) return (M.Place(it):match("([^>]+)$") or "Item"):gsub("^ ", "") .. "" end -- the last step: "Herb"
 local function watched(it) for i, n in ipairs(app.db.watch) do if n == it.id then return i end end end
 
@@ -200,6 +205,17 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 	M.Learn()
 	local s = UI.Scroll(body)
 	local pick = s:Add(ranges(s.body, function(a) body.Draw(a) end), 4)
+	-- how much noise to leave out
+	local box = CreateFrame("Frame", nil, s.body)
+	box:SetSize(W, 74)
+	UI.Text(box, "Noise filter", { size = 13, weight = "medium" }):SetPoint("TOPLEFT", box, "TOPLEFT", 2, 0)
+	local level = UI.Text(box, "", { size = 13, color = "accent", weight = "medium", justify = "RIGHT", width = 120 })
+	level:SetPoint("TOPRIGHT", box, "TOPRIGHT", -2, 0)
+	local slide = UI.Slider(box, { width = W, min = 0, max = #M.NOISE, step = 1, get = function() return app.db.noise end, set = function(v) app.db.noise = v body.Draw("noise") end })
+	slide:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -20)
+	local about = UI.Text(box, "", { size = 11, color = "sub", width = W - 4 })
+	about:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -52)
+	if M.LIVE then s:Add(box, 14) else box:Hide() end
 	-- the first one large, with its chart
 	local card = CreateFrame("Button", nil, s.body)
 	card:SetSize(W, 196)
@@ -231,14 +247,18 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 	card:SetScript("OnClick", function() if first then app:Open("item", first) end end)
 	chart:SetScript("OnMouseUp", function() if first then app:Open("item", first) end end)
 	s:Add(card, 14)
-	local none = s:Paragraph("Nothing has gone up in this time.")
+	local none = s:Paragraph("Nothing to show. Slide the noise filter to the left to see more.")
 	local list = itemList(s)
 	function body.Draw(fresh)
 		local r = range()
 		local up = {}
+		local n = M.NOISE[app.db.noise]
+		level:SetText(n.name)
+		if slide.value ~= app.db.noise then slide:Refresh() end
+		about:SetText(n.text)
 		for _, e in ipairs(M.Sorted(r[2], "up")) do -- only what rose
 			if (e.move or 0) <= 0 or #up >= 300 then break end
-			if M.Matters(e.it) then up[#up + 1] = e end
+			if M.Real(e.it, r[2], e.move, n) then up[#up + 1] = e end
 		end
 		card:SetShown(up[1] ~= nil)
 		none:SetShown(up[1] == nil)
@@ -250,7 +270,7 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 			name:SetText(M.Name(it))
 			place:SetText(kindOf(it))
 			local hours = M.Back(it, r[2])
-			chart:Set({ values = M.Series(function(h) return M.Price(it, h) end, hours, 83), color = "good", hours = hours }, fresh and same)
+			chart:Set({ values = M.Series(function(h) return M.Price(it, h) end, hours, 83), color = "good", hours = hours }, fresh == true and same)
 		end
 		pick:Refresh()
 		list:Set(up, fresh)

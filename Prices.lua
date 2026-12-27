@@ -129,7 +129,16 @@ function M.Known() return 1000 end
 function M.Move(it, hours) return M.Price(it, 0) / M.Price(it, hours) - 1 end
 function M.Note() return "These are sample prices, made up to try the app. Run the WoW Mobile companion on your PC for real ones." end
 
-function M.Matters() return true end
+-- How much noise Top movers leaves out. listed, sold (a day, as the region goes) and worth (copper, before and after): at least.
+-- held: the price has to have been up for longer than the last scan, too
+M.NOISE = {
+	[0] = { name = "Off", listed = 0, sold = 0, worth = 0, text = "Every rise, even from one odd listing" },
+	{ name = "Low", listed = 5, sold = 2, worth = 200, text = "Hides things hardly anyone buys" },
+	{ name = "Medium", listed = 20, sold = 20, worth = 1000, held = true, text = "Lasting rises of things that sell 20+ a day" },
+	{ name = "High", listed = 30, sold = 75, worth = 1000, held = true, text = "Lasting rises of things that sell 75+ a day" },
+	{ name = "Max", listed = 50, sold = 250, worth = 1000, held = true, text = "Lasting rises of things that sell 250+ a day" },
+}
+function M.Real() return true end -- (sample prices have no noise)
 
 -- items sorted. how: "up" (the biggest rise first), "down", "price" or "name". list: which (all, when left out)
 -- test: only those it lets through. Real prices stay the same until they are loaded anew, so an order is kept once it is made.

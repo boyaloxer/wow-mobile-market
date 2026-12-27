@@ -35,12 +35,32 @@ function M.LoadLive()
 			i = i + 1
 		end
 	end
+	-- the newest eight days of an item, today first: read from the end of its row, without taking the whole row apart
+	local today = days[#days] == math.floor(at / 86400) * 86400
+	local function recent(it)
+		if it.recent then return it.recent end
+		local l, d = {}, it.live.d or ""
+		local stop = #d
+		for i = 1, 8 do
+			if stop < 1 then break end
+			local from = stop
+			while from > 0 and d:byte(from) ~= 44 do from = from - 1 end -- back to the comma
+			l[i] = tonumber(d:sub(from + 1, stop)) or false
+			stop = from - 1
+			if from == 0 then break end
+		end
+		if not today then table.insert(l, 1, false) end
+		it.recent = l
+		return l
+	end
 	-- an item's points, read when they are first needed: times, prices, amounts and the day's lowest (false: not known)
 	local function points(it)
 		local h = it.points
 		if h then return h end
 		h = { t = {}, p = {}, q = {}, l = {} }
 		it.points = h
+		recent(it)
+		if it.six == nil then it.six = M.Six(it) or false end
 		local r = it.live
 		local fine = {} -- the newest part, by the hour
 		if r.w then
@@ -108,8 +128,40 @@ function M.LoadLive()
 		local c = hours <= 24 and r.c or hours <= 168 and hours > 24 and r.c7 or hours > 168 and hours <= 720 and r.c30 or hours > 720 and r.ca
 		return c and c / 100 or nil
 	end
-	-- a rise means little when hardly any are for sale, or for things worth a few copper
-	function M.Matters(it) return it.live.q >= 5 and it.live.p >= 1000 end
+	local function middle(l, from, to)
+		local v = {}
+		for i = from, math.min(to, #l) do if l[i] then v[#v + 1] = l[i] end end
+		table.sort(v)
+		return v[math.floor(#v / 2) + 1], #v
+	end
+	function M.Six(it) -- the middle of our own scans in the last six hours, once there are three
+		local v, r = {}, it.live
+		if r.h and #hours >= 3 then
+			local i = #hours - select(2, r.h:gsub(",", ""))
+			for p in (r.h .. ","):gmatch("(%d*),") do
+				if p ~= "" and hours[i] and hours[i] >= at - 6 * 3600 then v[#v + 1] = tonumber(p) end
+				i = i + 1
+			end
+		end
+		if #v >= 3 then return (middle(v, 1, #v)) end
+	end
+	-- is a rise more than noise? n: one of M.NOISE
+	function M.Real(it, hours_, move, n)
+		local r = it.live
+		if r.q < n.listed or (r.s or 0) < n.sold or r.p < n.worth then return false end
+		local was = r.p / (1 + move)
+		if was < n.worth then return false end
+		if not n.held then return true end
+		local l = recent(it)
+		if hours_ <= 24 then
+			local now, usual, known = l[1] or nil, middle(l, 2, 8)
+			it.six = it.six == nil and (M.Six(it) or false) or it.six
+			if now and now <= was or it.six and it.six <= was then return false end -- up in this scan only
+			return known < 3 or r.p > usual * 1.03 -- and not just back from a cheap day
+		end
+		local usual, known = middle(l, 1, hours_ <= 168 and 3 or 7)
+		return known == 0 or usual > was
+	end
 	function M.Day(it, d, from, to) -- what was measured then, or nil
 		local a, b = from or d * 24, to or d * 24 + 24
 		local h, now = points(it), time()
