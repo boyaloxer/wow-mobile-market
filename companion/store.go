@@ -3,7 +3,9 @@ package main
 // What is known about one auction house, and the file the addon reads.
 
 import (
-	"encoding/json"
+	"bytes"
+	"encoding/gob"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -15,178 +17,224 @@ import (
 	"time"
 )
 
-type point struct {
-	T int64 `json:"t"` // unix seconds
-	P int64 `json:"p"` // average price
-	Q int64 `json:"q"` // listed; -1: not known
+type item struct {
+	Name           string
+	Min, Price     int64 // the lowest buyout; the market value (the cheapest 15%)
+	Median, Listed int64
+	Change         float64 // in the last 24 hours, percent
+	HasChange      bool
+	PerDay, Rate   float64 // sold a day and percent sold, averages of the region; -1: not known
+}
+type day struct{ Min, Price, Listed int64 } // zeros: nothing was listed
+type point struct{ T, P, Q int64 }
+type recipe struct {
+	Product  int
+	Makes    float64
+	Reagents [][2]float64
 }
 
-type item struct {
-	Name         string `json:"name"`
-	Avg, Min     int64
-	Quantity     int64
-	Seen         int64 // when the site last saw it
-	Read         int64 // when we last read its own page
-	Gone         bool  // it has no page
-	Listed       bool  // the main list or its own page has shown it
-	D1, D7, D30  *float64
-	Median       int64
-	Low, High    int64
-	PerDay, Rate *float64
-	Cost, Profit *int64
-	History      []point
-}
+const hoursKept = 27
 
 type store struct {
-	House  string
-	Items  map[int]*item
-	Crafts map[string]int64 // profession -> when read
-	List   int64            // when the main list was read
+	House   string
+	Updated int64 // when Blizzard published what we have
+	Items   map[int]*item
+	Days    []int64
+	Daily   map[int][]day
+	DailyAt int64
+	Hours   []int64 // the last scans we read ourselves
+	Hourly  map[int][][2]int64
+	Fine    map[int][]point // starred items: every hour of the last week
+	FineAt  map[int]int64
+	Recipes []recipe
+	RecipAt int64
 }
 
 func newStore(house string) *store {
-	return &store{House: house, Items: map[int]*item{}, Crafts: map[string]int64{}}
+	return &store{House: house, Items: map[int]*item{}, Daily: map[int][]day{}, Hourly: map[int][][2]int64{}, Fine: map[int][]point{}, FineAt: map[int]int64{}}
 }
 
-func (s *store) item(id int, name string) *item {
-	it := s.Items[id]
-	if it == nil {
-		it = &item{}
-		s.Items[id] = it
+func number(v any) (float64, bool) {
+	f, ok := v.(float64)
+	return f, ok && !math.IsNaN(f) && !math.IsInf(f, 0)
+}
+func copper(v any) int64 {
+	if f, ok := number(v); ok && f > 0 && f < 1e13 {
+		return int64(f + .5)
 	}
-	if name != "" {
-		it.Name = name
-	}
-	return it
+	return 0
 }
 
-func copper(f float64) int64 {
-	if math.IsNaN(f) || f < 0 || f > 1e14 {
-		return 0
+func (s *store) takeItems(a *itemsAnswer, updated int64) error {
+	c, err := columns(a.Fields, "id", "bkey", "name", "minp", "mkt", "med", "qty")
+	if err != nil {
+		return err
 	}
-	return int64(f + .5)
-}
-
-func (it *item) now(avg, low, many float64, seen time.Time) {
-	t := seen.Unix()
-	if avg <= 0 || t < it.Seen || t > time.Now().Add(time.Hour).Unix() {
-		return
-	}
-	it.Avg, it.Min, it.Quantity, it.Seen, it.Listed = copper(avg), copper(low), copper(many), t, true
-	it.add(point{t, it.Avg, it.Quantity})
-}
-
-// one point an hour. A measured one (with an amount) wins over one worked out from a change.
-func (it *item) add(p point) {
-	if p.P <= 0 {
-		return
-	}
-	for i, o := range it.History {
-		if o.T/3600 == p.T/3600 {
-			if p.Q >= 0 || o.Q < 0 {
-				it.History[i] = p
-			}
-			return
+	opt := func(row []any, name string) (float64, bool) {
+		if i, ok := c[name]; ok && i < len(row) {
+			return number(row[i])
 		}
+		return 0, false
 	}
-	it.History = append(it.History, p)
-	sort.Slice(it.History, func(a, b int) bool { return it.History[a].T < it.History[b].T })
-}
-
-// two days by the hour, two weeks by six hours, then by the day, for 90 days
-func (it *item) thin(now int64) {
-	kept := map[int64]int{}
-	var out []point
-	for _, p := range it.History {
-		age, slot := now-p.T, int64(3600)
-		switch {
-		case age > 90*86400:
-			continue
-		case age > 14*86400:
-			slot = 86400
-		case age > 2*86400:
-			slot = 6 * 3600
-		}
-		k := p.T/slot*10 + map[int64]int64{3600: 0, 6 * 3600: 1, 86400: 2}[slot]
-		if i, ok := kept[k]; ok {
-			if p.Q >= 0 || out[i].Q < 0 {
-				out[i] = p
-			}
+	items := map[int]*item{}
+	for _, row := range a.Rows {
+		if len(row) < len(a.Fields) {
 			continue
 		}
-		kept[k] = len(out)
-		out = append(out, p)
-	}
-	it.History = out
-}
-
-func (s *store) takeList(p *listPage) error {
-	if len(p.Browse.Initial.Data.Items) == 0 {
-		return fmt.Errorf("the list came without items")
-	}
-	for _, r := range p.Browse.Initial.Data.Items {
-		if r.ID > 0 && r.Variant == 0 {
-			s.item(r.ID, r.Name).now(r.Avg, r.Min, r.Quantity, r.Seen)
+		if k, _ := row[c["bkey"]].(string); k != "" { // "of the Bear" and the like
+			continue
 		}
-	}
-	s.List = time.Now().Unix()
-	return nil
-}
-
-func (s *store) takeItem(id int, p *itemPage) error {
-	if p.Item.Info.Entry != 0 && p.Item.Info.Entry != id {
-		return fmt.Errorf("asked for item %d and got %d", id, p.Item.Info.Entry)
-	}
-	it := s.item(id, p.Item.Info.Name)
-	it.Read = time.Now().Unix()
-	r := p.V2.Row
-	if r == nil { // not on this auction house
-		return nil
-	}
-	it.now(r.Avg, r.Min, r.Quantity, r.Seen)
-	if !r.Latest {
-		it.Quantity = 0
-	}
-	if r.Sales != nil {
-		it.PerDay, it.Rate = &r.Sales.PerDay, &r.Sales.Rate
-	}
-	if st := r.Stats; st != nil {
-		it.D1, it.D7, it.D30 = st.D1, st.D7, st.D30
-		it.Median, it.Low, it.High = copper(st.Median), copper(st.Low), copper(st.High)
-		for days, c := range map[int64]*float64{1: st.D1, 7: st.D7, 30: st.D30} { // the price then, from the change since
-			if c != nil && *c > -99 && r.Avg > 0 {
-				it.add(point{r.Seen.Unix() - days*86400, copper(r.Avg / (1 + *c/100)), -1})
+		id, _ := number(row[c["id"]])
+		name, _ := row[c["name"]].(string)
+		it := &item{Name: name, Min: copper(row[c["minp"]]), Price: copper(row[c["mkt"]]), Median: copper(row[c["med"]]), Listed: copper(row[c["qty"]]), PerDay: -1, Rate: -1}
+		if id < 1 || id > 1e8 || it.Price == 0 {
+			continue
+		}
+		it.Change, it.HasChange = opt(row, "chg24")
+		if v, ok := opt(row, "sold_per_day"); ok {
+			it.PerDay = v
+		}
+		if v, ok := opt(row, "sale_rate"); ok {
+			if v <= 1 { // a share, not a percentage
+				v *= 100
 			}
+			it.Rate = v
 		}
+		items[int(id)] = it
+	}
+	if len(items) < 100 && len(items) < len(s.Items)/2 || len(items) == 0 {
+		return errors.New("the answer holds almost no items")
+	}
+	s.Items = items
+	if updated > s.Updated {
+		s.Updated = updated
+		s.addHour(updated)
 	}
 	return nil
 }
 
-func (s *store) takeCrafts(name string, p *craftPage) error {
-	if len(p.Initial.Recipes) == 0 {
-		return fmt.Errorf("%s came without recipes", name)
+// this scan becomes the newest column of the hourly table; old ones fall out
+func (s *store) addHour(t int64) {
+	s.Hours = append(s.Hours, t)
+	n := len(s.Hours)
+	for id, it := range s.Items {
+		h := s.Hourly[id]
+		for len(h) < n-1 {
+			h = append(h, [2]int64{})
+		}
+		s.Hourly[id] = append(h, [2]int64{it.Price, it.Listed})
 	}
-	for _, r := range p.Initial.Recipes {
-		if r.Output.ID <= 0 {
+	drop := 0
+	for drop < n && s.Hours[drop] < t-hoursKept*3600 {
+		drop++
+	}
+	s.Hours = append([]int64(nil), s.Hours[drop:]...)
+	for id, h := range s.Hourly {
+		if len(h) < n || drop > 0 {
+			for len(h) < n {
+				h = append(h, [2]int64{})
+			}
+			h = append([][2]int64(nil), h[drop:]...)
+		}
+		alive := false
+		for _, p := range h {
+			alive = alive || p[0] > 0
+		}
+		if alive {
+			s.Hourly[id] = h
+		} else {
+			delete(s.Hourly, id)
+		}
+	}
+	for id, f := range s.Fine { // starred ones go on from here
+		if it := s.Items[id]; it != nil {
+			s.Fine[id] = append(f, point{t, it.Price, it.Listed})
+		}
+		for len(s.Fine[id]) > 0 && s.Fine[id][0].T < t-8*86400 {
+			s.Fine[id] = s.Fine[id][1:]
+		}
+	}
+}
+
+func (s *store) takeHistory(a *historyAnswer) error {
+	c, err := columns(a.Fields, "minp", "mkt", "qty")
+	if err != nil {
+		return err
+	}
+	if len(a.Days) == 0 || len(a.Days) > 400 || len(a.Items) == 0 {
+		return errors.New("the history came empty")
+	}
+	daily := map[int][]day{}
+	for key, rows := range a.Items {
+		id, err := strconv.Atoi(key)
+		if err != nil || id < 1 || len(rows) != len(a.Days) {
 			continue
 		}
-		it := s.item(r.Output.ID, r.Output.Name)
-		if r.Cost != nil && *r.Cost > 0 {
-			c := copper(*r.Cost)
-			it.Cost, it.Profit = &c, nil
-			if r.Profit != nil && math.Abs(*r.Profit) < 1e14 {
-				v := int64(math.Round(*r.Profit))
-				it.Profit = &v
+		list := make([]day, len(rows))
+		for i, r := range rows {
+			if len(r) >= len(a.Fields) {
+				list[i] = day{copper(r[c["minp"]]), copper(r[c["mkt"]]), copper(r[c["qty"]])}
 			}
 		}
+		daily[id] = list
+	}
+	s.Days, s.Daily, s.DailyAt = a.Days, daily, time.Now().Unix()
+	return nil
+}
+
+func (s *store) takeFine(id int, a *pointsAnswer) error {
+	c, err := columns(a.Fields, "ts", "mkt", "qty")
+	if err != nil {
+		return err
+	}
+	var list []point
+	for _, r := range a.Points {
+		if len(r) >= len(a.Fields) {
+			if p := (point{int64(r[c["ts"]]), copper(r[c["mkt"]]), copper(r[c["qty"]])}); p.P > 0 && p.T > 0 {
+				list = append(list, p)
+			}
+		}
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].T < list[j].T })
+	s.Fine[id], s.FineAt[id] = list, time.Now().Unix()
+	return nil
+}
+
+func (s *store) takeRecipes(a *recipesAnswer) error {
+	if len(a.Recipes) == 0 {
+		return errors.New("the recipes came empty")
+	}
+	s.Recipes = nil
+	for _, r := range a.Recipes {
+		if r.Product != nil && r.Qty > 0 && len(r.Reagents) > 0 {
+			s.Recipes = append(s.Recipes, recipe{*r.Product, r.Qty, r.Reagents})
+		}
+	}
+	s.RecipAt = time.Now().Unix()
+	return nil
+}
+
+// what one of each item costs to make, by its cheapest recipe. Left out when a reagent isn't on the auction house.
+func (s *store) costs() map[int]int64 {
+	out := map[int]int64{}
+	for _, r := range s.Recipes {
+		sum := 0.0
 		for _, g := range r.Reagents {
-			if g.ID > 0 && g.Source == "ah" {
-				s.item(g.ID, g.Name)
+			it := s.Items[int(g[0])]
+			if it == nil {
+				sum = -1
+				break
 			}
+			sum += float64(it.Price) * g[1]
+		}
+		if sum <= 0 {
+			continue
+		}
+		if c := int64(sum/r.Makes + .5); out[r.Product] == 0 || c < out[r.Product] {
+			out[r.Product] = c
 		}
 	}
-	s.Crafts[name] = time.Now().Unix()
-	return nil
+	return out
 }
 
 func writeFile(path string, b []byte) error {
@@ -197,21 +245,20 @@ func writeFile(path string, b []byte) error {
 	return os.Rename(tmp, path)
 }
 func (s *store) save(path string) error {
-	b, err := json.Marshal(s)
-	if err != nil {
+	var b bytes.Buffer
+	if err := gob.NewEncoder(&b).Encode(s); err != nil {
 		return err
 	}
-	return writeFile(path, b)
+	return writeFile(path, b.Bytes())
 }
 func loadStore(path, house string) *store {
-	s := newStore(house)
 	if b, err := os.ReadFile(path); err == nil {
 		o := newStore(house)
-		if json.Unmarshal(b, o) == nil && o.House == house && o.Items != nil && o.Crafts != nil {
+		if gob.NewDecoder(bytes.NewReader(b)).Decode(o) == nil && o.House == house {
 			return o
 		}
 	}
-	return s
+	return newStore(house)
 }
 
 // Lua runs what is in the file, so a name from the web is only ever text: no quotes, backslashes or control characters.
@@ -230,48 +277,108 @@ const dataAddon = "WoWMobile_MarketData"
 
 func (s *store) lua(h house) []byte {
 	var b strings.Builder
-	var at int64
-	ids := []int{}
-	for id, it := range s.Items {
-		if it.Listed && it.Avg > 0 {
-			ids = append(ids, id)
-			at = max(at, it.Seen)
-		}
+	ids := make([]int, 0, len(s.Items))
+	for id := range s.Items {
+		ids = append(ids, id)
 	}
 	sort.Ints(ids)
-	fmt.Fprintf(&b, "-- Written by the WoW Mobile companion. Prices: wowauctions.net\nWoWMobile_MarketData = { v = 1, source = \"wowauctions.net\", realm = %s, faction = %s, at = %d, items = {\n", luaText(h.Realm), luaText(h.Faction), at)
-	num := func(k string, v int64, ok bool) {
-		if ok {
-			b.WriteString("," + k + "=" + strconv.FormatInt(v, 10))
+	list := func(v []int64) string {
+		o := make([]string, len(v))
+		for i, n := range v {
+			o[i] = strconv.FormatInt(n, 10)
 		}
+		return strings.Join(o, ",")
 	}
-	dec := func(k string, v *float64) {
-		if v != nil && !math.IsNaN(*v) && math.Abs(*v) < 1e9 {
-			b.WriteString("," + k + "=" + strconv.FormatFloat(*v, 'f', 2, 64))
+	// a row of numbers that ends at the newest column; empty places are unknown, and leading ones are left out
+	row := func(key string, n int, at func(i int) int64) {
+		from := 0
+		for from < n && at(from) == 0 {
+			from++
 		}
+		if from == n {
+			return
+		}
+		b.WriteString("," + key + `="`)
+		for i := from; i < n; i++ {
+			if i > from {
+				b.WriteByte(',')
+			}
+			if v := at(i); v != 0 {
+				b.WriteString(strconv.FormatInt(v, 10))
+			}
+		}
+		b.WriteByte('"')
 	}
+	fmt.Fprintf(&b, "-- Data by Umbral Market, https://umbralmarket.com/forever. Written by the WoW Mobile companion.\nWoWMobile_MarketData = { v = 2, region = %s, ruleset = %s, faction = %s, at = %d,\ndays = {%s},\nhours = {%s},\nitems = {\n",
+		luaText(h.Region), luaText(h.Ruleset), luaText(h.Faction), s.Updated, list(s.Days), list(s.Hours))
+	costs := s.costs()
+	nd, nh := len(s.Days), len(s.Hours)
 	for _, id := range ids {
 		it := s.Items[id]
-		fmt.Fprintf(&b, "[%d]={n=%s,p=%d,m=%d,q=%d,t=%d", id, luaText(it.Name), it.Avg, it.Min, it.Quantity, it.Seen)
-		num("md", it.Median, it.Median > 0)
-		num("lo", it.Low, it.Low > 0)
-		num("hi", it.High, it.High > 0)
-		dec("s", it.PerDay)
-		dec("r", it.Rate)
-		if it.Cost != nil {
-			num("k", *it.Cost, true)
-			if it.Profit != nil {
-				num("f", *it.Profit, true)
-			}
+		fmt.Fprintf(&b, "[%d]={n=%s,p=%d,m=%d,q=%d", id, luaText(it.Name), it.Price, it.Min, it.Listed)
+		if it.HasChange && it.Change > -99 && math.Abs(it.Change) < 1e6 {
+			fmt.Fprintf(&b, ",c=%.2f", it.Change)
 		}
-		b.WriteString(`,h="`)
-		for i, p := range it.History { // time, price, listed
-			if i > 0 {
-				b.WriteByte(';')
-			}
-			fmt.Fprintf(&b, "%d,%d,%d", p.T, p.P, p.Q)
+		if it.PerDay >= 0 && it.PerDay < 1e9 {
+			fmt.Fprintf(&b, ",s=%.1f", it.PerDay)
 		}
-		b.WriteString("\"},\n")
+		if it.Rate >= 0 && it.Rate <= 100 {
+			fmt.Fprintf(&b, ",r=%.0f", it.Rate)
+		}
+		if c := costs[id]; c > 0 {
+			fmt.Fprintf(&b, ",k=%d", c)
+		}
+		if d := s.Daily[id]; len(d) == nd && nd > 0 {
+			// the change since a week and a month ago, and since the first day: worked out here so the game needn't, for thousands of items
+			for _, c := range []struct {
+				key  string
+				back int64
+			}{{"c7", 7}, {"c30", 30}, {"ca", 0}} {
+				var then int64
+				if c.back == 0 {
+					for i := 0; i < nd-1 && then == 0; i++ {
+						then = d[i].Price
+					}
+				} else {
+					best := (c.back + 3) / 6 * 86400 // how far off a known day may be
+					best = max(best, 86400)
+					for i := 0; i < nd-1; i++ {
+						off := s.Days[i] + 43200 - (s.Updated - c.back*86400)
+						if off < 0 {
+							off = -off
+						}
+						if d[i].Price > 0 && off <= best {
+							then, best = d[i].Price, off
+						}
+					}
+				}
+				if then > 0 {
+					fmt.Fprintf(&b, ",%s=%.1f", c.key, (float64(it.Price)/float64(then)-1)*100)
+				}
+			}
+			row("d", nd, func(i int) int64 { return d[i].Price })
+			row("dq", nd, func(i int) int64 { return d[i].Listed })
+			row("dl", nd, func(i int) int64 {
+				if i < nd-31 {
+					return 0
+				}
+				return d[i].Min
+			})
+		}
+		if f := s.Fine[id]; len(f) > 1 {
+			b.WriteString(`,w="`)
+			for i, p := range f {
+				if i > 0 {
+					b.WriteByte(';')
+				}
+				fmt.Fprintf(&b, "%d,%d,%d", p.T, p.P, p.Q)
+			}
+			b.WriteByte('"')
+		} else if o := s.Hourly[id]; len(o) == nh {
+			row("h", nh, func(i int) int64 { return o[i][0] })
+			row("hq", nh, func(i int) int64 { return o[i][1] })
+		}
+		b.WriteString("},\n")
 	}
 	b.WriteString("} }\n")
 	return []byte(b.String())
@@ -285,7 +392,8 @@ func (s *store) export(addons string, h house) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	toc := "## Interface: 16001\n## Title: WoW Mobile: Market prices\n## Notes: Prices from wowauctions.net, written by the WoW Mobile companion.\n## Version: " + version + "\n\nData.lua\n"
+	// LoadOnDemand: the game reads the file only when the Market app is opened
+	toc := "## Interface: 16001\n## Title: WoW Mobile: Market prices\n## Notes: Data by Umbral Market (umbralmarket.com/forever), written by the WoW Mobile companion.\n## X-Website: https://umbralmarket.com/forever\n## Version: " + version + "\n## LoadOnDemand: 1\n\nData.lua\n"
 	if old, _ := os.ReadFile(filepath.Join(dir, dataAddon+".toc")); string(old) != toc {
 		if err := writeFile(filepath.Join(dir, dataAddon+".toc"), []byte(toc)); err != nil {
 			return err
@@ -299,6 +407,7 @@ var (
 	luaNote  = regexp.MustCompile(`--[^\n]*`)
 	marketAt = regexp.MustCompile(`\["market"\]\s*=\s*\{`)
 	watchAt  = regexp.MustCompile(`\["watch"\]\s*=\s*\{([^{}]*)\}`)
+	luaKey   = regexp.MustCompile(`\[\d+\]\s*=`)
 	digits   = regexp.MustCompile(`\d+`)
 )
 
@@ -312,8 +421,7 @@ func starred(text string) (ids []int) {
 	if m == nil {
 		return nil
 	}
-	list := regexp.MustCompile(`\[\d+\]\s*=`).ReplaceAllString(m[1], "")
-	for _, d := range digits.FindAllString(list, 20) {
+	for _, d := range digits.FindAllString(luaKey.ReplaceAllString(m[1], ""), 20) {
 		if n, err := strconv.Atoi(d); err == nil && n > 0 {
 			ids = append(ids, n)
 		}
@@ -327,7 +435,7 @@ func readStars(addons string) (ids []int) {
 	for _, f := range files {
 		if b, err := os.ReadFile(f); err == nil {
 			for _, id := range starred(string(b)) {
-				if !had[id] {
+				if !had[id] && len(ids) < 40 {
 					had[id] = true
 					ids = append(ids, id)
 				}

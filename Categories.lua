@@ -112,7 +112,24 @@ function M.In(b, it)
 	for _, f in ipairs(b.filters) do if f[1] == it.class and (f[2] == nil or f[2] == it.sub) and (f[3] == nil or f[3] == it.slot) then return true end end
 	return false
 end
-function M.Count(b) local n = 0 for _, it in ipairs(M.items) do if M.In(b, it) then n = n + 1 end end return n end
+-- the items of a branch. Items of the same class, subclass and slot are looked at once, not one by one.
+local groups
+function M.Under(b)
+	if b.items then return b.items end
+	if not groups then
+		groups = {}
+		local at = {}
+		for _, it in ipairs(M.items) do
+			local key = ("%s.%s.%s"):format(tostring(it.class), tostring(it.sub), tostring(it.slot))
+			if not at[key] then at[key] = {} groups[#groups + 1] = at[key] end
+			table.insert(at[key], it)
+		end
+	end
+	b.items = {}
+	for _, g in ipairs(groups) do if M.In(b, g[1]) then for _, it in ipairs(g) do b.items[#b.items + 1] = it end end end
+	return b.items
+end
+function M.Count(b) return #M.Under(b) end
 -- "Trade Goods > Herb"
 function M.Place(it)
 	local list, out = M.Tree(), {}

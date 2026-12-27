@@ -58,6 +58,8 @@ end
 function M.Learn()
 	if M.learnt then return end
 	M.learnt = true
+	M.LoadLive()
+	if M.Learnt then M.Learnt() end
 	local C = rawget(_G, "C_Item")
 	if not (C and C.GetItemInfoInstant) then return end
 	for i = #M.items, 1, -1 do
@@ -74,7 +76,14 @@ function M.Learn()
 		end
 	end
 end
-function M.Name(it) local n = ask("GetItemNameByID", it.id) return type(n) == "string" and n ~= "" and n or it.name end
+function M.Name(it)
+	if not it.said then
+		local n = ask("GetItemNameByID", it.id)
+		if type(n) ~= "string" or n == "" then return it.name end
+		it.said = n
+	end
+	return it.said
+end
 function M.Icon(it) if it.icon then return it.icon, true end return it.pic, false end
 
 local function hash(a, b) local v = math.sin(a * 127.1 + b * 311.7) * 43758.5453 return v - math.floor(v) end
@@ -120,22 +129,35 @@ function M.Known() return 1000 end
 function M.Move(it, hours) return M.Price(it, 0) / M.Price(it, hours) - 1 end
 function M.Note() return "These are sample prices, made up to try the app. Run the WoW Mobile companion on your PC for real ones." end
 
--- the items a test lets through, the biggest rise first. how: "up", "down", "price" or "name"
-function M.Sorted(hours, how, test)
+function M.Matters() return true end
+
+-- items sorted. how: "up" (the biggest rise first), "down", "price" or "name". list: which (all, when left out)
+-- test: only those it lets through. Real prices stay the same until they are loaded anew, so an order is kept once it is made.
+local kept = {}
+function M.Sorted(hours, how, list, test)
+	list = list or M.items
+	local key = hours .. how
+	if M.LIVE and not test then
+		kept[list] = kept[list] or {}
+		if kept[list][key] then return kept[list][key] end
+	end
 	local l = {}
-	for _, it in ipairs(M.items) do
+	for _, it in ipairs(list) do
 		if not test or test(it) then
-			local now = M.Price(it, 0)
-			l[#l + 1] = { it = it, now = now, move = M.Move(it, hours), name = M.Name(it) }
+			l[#l + 1] = { it = it, id = it.id, now = M.Price(it, 0), move = M.Move(it, hours), name = how == "name" and M.Name(it) or "" }
 		end
 	end
 	table.sort(l, function(a, b)
-		if how == "name" and a.name ~= b.name then return a.name < b.name end
+		if a.name ~= b.name then return a.name < b.name end
 		if how == "price" and a.now ~= b.now then return a.now > b.now end
-		if not a.move ~= not b.move then return a.move ~= nil end -- unknown ones last
-		if a.move ~= b.move then if how == "down" then return a.move < b.move end return a.move > b.move end
-		return a.it.id < b.it.id
+		if a.move ~= b.move then
+			if not a.move or not b.move then return a.move ~= nil end -- unknown ones last
+			if how == "down" then return a.move < b.move end
+			return a.move > b.move
+		end
+		return a.id < b.id
 	end)
+	if M.LIVE and not test then kept[list][key] = l end
 	return l
 end
 

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,34 +13,88 @@ import (
 	"time"
 )
 
-func page(props string) string {
-	return `<!DOCTYPE html><html><body><p>hi</p><script id="__NEXT_DATA__" type="application/json" crossorigin="">{"props":{"pageProps":` + props + `},"page":"/x"}</script></body></html>`
+type fake struct {
+	*httptest.Server
+	hits    []string
+	updated int64
+	answer  func(w http.ResponseWriter, r *http.Request) bool
 }
 
-// the shape and numbers of real pages, read on 2026-12-27
-func fake(t *testing.T, seen time.Time, hits *[]string, answer func(w http.ResponseWriter, r *http.Request) bool) *httptest.Server {
-	at := seen.UTC().Format(time.RFC3339)
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		*hits = append(*hits, r.URL.Path)
+// answers in the documented form (developers.txt, openapi.json, the examples on GitHub), as big as the real thing
+func newFake(t *testing.T, many int) *fake {
+	f := &fake{updated: time.Now().Unix() - 1200}
+	price := func(id int, ago float64) float64 { return math.Round(60000 * (1 + .3*math.Sin(ago/90+float64(id)))) }
+	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.hits = append(f.hits, r.URL.RequestURI())
 		if !strings.HasPrefix(r.UserAgent(), "WoWMobileCompanion/") {
-			t.Error("doesn't say who it is:", r.UserAgent())
+			t.Error("doesn't name itself:", r.UserAgent())
 		}
-		if answer != nil && answer(w, r) {
+		if f.answer != nil && f.answer(w, r) {
 			return
 		}
-		switch {
-		case r.URL.Path == "/robots.txt":
-			fmt.Fprint(w, "User-agent: AhrefsBot\nDisallow: /\n\nUser-agent: *\nAllow: /\n")
-		case strings.HasSuffix(r.URL.Path, "/alliance"):
-			fmt.Fprint(w, page(`{"browse":{"initial":{"data":{"total":7484,"items":[{"avg_price":987,"class_id":7,"item_id":8838,"min_buyout":932,"name":"Sungrass","quantity":7500,"seen_at":"`+at+`","variant":0},{"avg_price":24,"item_id":248695,"min_buyout":1,"name":"Evil\"] = os.exit() --\\","quantity":5859,"seen_at":"`+at+`","variant":0},{"avg_price":5,"item_id":8838,"min_buyout":5,"name":"Sungrass of the Bear","quantity":1,"seen_at":"`+at+`","variant":7}]}}}}`))
-		case strings.HasSuffix(r.URL.Path, "item-13468"):
-			fmt.Fprint(w, page(`{"item":{"item_info":{"entry":13468,"name":"Black Lotus"}},"v2":{"row":{"avg_price":60040,"in_latest_scan":true,"min_buyout":60030,"quantity":885,"sales_7d":{"sell_through_pct":59.7,"sold_per_day":3010.9},"seen_at":"`+at+`","stats":{"change_1d_pct":9.600044,"change_30d_pct":-33.940674,"change_7d_pct":-15.518722,"max_30d":178119,"median_30d":133518,"min_30d":47596}}}}`))
-		case strings.Contains(r.URL.Path, "/professions/"):
-			fmt.Fprint(w, page(`{"initial":{"recipes":[{"cost":502,"profit":768,"output":{"item_id":3577,"name":"Gold Bar"},"reagents":[{"item_id":3575,"name":"Iron Bar","price_source":"ah"},{"item_id":3371,"name":"Empty Vial","price_source":"vendor"}]},{"cost":null,"profit":null,"output":{"item_id":19931,"name":"Gurubashi Mojo Madness"},"reagents":[]}]}}`))
+		q, out := r.URL.Query(), map[string]any{"credit": "Data by Umbral Market"}
+		switch strings.TrimPrefix(r.URL.Path, "/api/forever/v1") {
+		case "/houses":
+			out["updated"] = f.updated
+			out["sets"] = []any{map[string]any{"set": "A", "ruleset": "pvp", "label": "PvP", "houses": map[string]int{"alliance": 110, "horde": 111, "neutral": 112}}, map[string]any{"set": "B", "ruleset": "normal", "label": "PvE", "houses": map[string]int{"alliance": 113}}, map[string]any{"set": "C", "ruleset": "", "empty": true, "houses": map[string]int{}}}
+		case "/items":
+			if q.Get("set") != "A" || q.Get("faction") != "alliance" || q.Get("region") != "us" {
+				t.Error("the wrong house:", r.URL)
+			}
+			out["fields"] = []string{"id", "bkey", "sfx", "name", "q", "icon", "cls", "sub", "ilvl", "req", "minp", "mkt", "med", "qty", "n", "chg24", "inv", "sold_per_day", "sale_rate", "avg_sale"}
+			rows := []any{
+				[]any{13468, "", "", "Black Lotus", 2, "x", 7, 9, 60, 0, 60000, 60040, 61050, 666, 167, 3.2, 0, 468, .71, 94400},
+				[]any{13510, "", "", "Flask of the Titans", 1, "x", 0, 3, 60, 0, 150000, 154000, 155000, 80, 20, nil, 0, nil, nil, nil},
+				[]any{13463, "", "", `Dream"] = os.exit() --\foil`, 1, "x", 7, 9, 54, 0, 3819, 3825, 3900, 12939, 357, -1.6, 0, 6542, .8, 4000},
+				[]any{13468, "1482:5", "of the Bear", "Black Lotus", 2, "x", 7, 9, 60, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0}}
+			for i := 0; i < many; i++ {
+				rows = append(rows, []any{20000 + i, "", "", fmt.Sprintf("Item number %d", i), 2, "x", 4, 2, 60, 0, price(i, 0) - 500, price(i, 0), price(i, 0), 40, 9, 1.5, 0, 3, .4, 1})
+			}
+			for i := 0; i < many*3; i++ {
+				rows = append(rows, []any{20000 + i%many, fmt.Sprint(i), "of the Owl", "Suffixed", 2, "x", 4, 2, 60, 0, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0})
+			}
+			out["rows"] = rows
+		case "/history":
+			if q.Get("house") != "110" {
+				t.Error("history of the wrong house")
+			}
+			days, items := []int64{}, map[string]any{}
+			today := time.Now().Unix() / 86400 * 86400
+			for d := 47; d >= 0; d-- {
+				days = append(days, today-int64(d)*86400)
+			}
+			line := func(id int) []any {
+				l := []any{}
+				for d := 47; d >= 0; d-- {
+					if id == 13510 && d%5 == 0 {
+						l = append(l, nil)
+						continue
+					}
+					l = append(l, []any{price(id, float64(d*24)) - 700, price(id, float64(d*24)), price(id, float64(d*24)), 500 + d})
+				}
+				return l
+			}
+			items["13468"], items["13510"] = line(13468), line(13510)
+			for i := 0; i < many; i++ {
+				items[fmt.Sprint(20000+i)] = line(20000 + i)
+			}
+			out["days"], out["fields"], out["items"] = days, []string{"minp", "mkt", "med", "qty"}, items
+		case "/history/13468":
+			pts := []any{}
+			for h := 167; h >= 0; h-- {
+				pts = append(pts, []any{f.updated - int64(h)*3600, price(13468, float64(h)) - 300, price(13468, float64(h)), 1, 700 + h})
+			}
+			out["fields"], out["points"], out["res"] = []string{"ts", "minp", "mkt", "med", "qty"}, pts, "1h"
+		case "/recipes":
+			out["recipes"] = []any{map[string]any{"product": 13510, "qty": 1, "reagents": []any{[]any{13468, 1}, []any{13463, 10}}}, map[string]any{"product": 13510, "qty": 1, "reagents": []any{[]any{999, 1}}}, map[string]any{"product": nil, "qty": 1, "reagents": []any{[]any{13463, 1}}}}
 		default:
 			http.NotFound(w, r)
+			return
 		}
+		json.NewEncoder(w).Encode(out)
 	}))
+	t.Cleanup(f.Close)
+	return f
 }
 
 func ready(t *testing.T, base string) *app {
@@ -48,132 +104,125 @@ func ready(t *testing.T, base string) *app {
 	acc := filepath.Join(dir, "WTF", "Account", "ME", "SavedVariables")
 	os.MkdirAll(acc, 0o755)
 	os.WriteFile(filepath.Join(acc, "WoWMobile.lua"), []byte("WoWMobileDB = {\n[\"apps\"] = {\n[\"camera\"] = {\n[\"watch\"] = {\n1, -- [1]\n},\n},\n[\"market\"] = {\n[\"range\"] = \"1W\",\n[\"watch\"] = {\n13468, -- [1]\n99999, -- [2]\n},\n},\n},\n}\n"), 0o644)
-	a := newApp(filepath.Join(dir), base)
+	a := newApp(dir, base)
 	a.set.AddOns = addons
 	return a
 }
 
 func TestRound(t *testing.T) {
-	var hits []string
-	srv := fake(t, time.Now().Add(-20*time.Minute), &hits, nil)
-	defer srv.Close()
-	a := ready(t, srv.URL)
-	for i := 0; i < 20; i++ {
-		a.step()
-	}
-	t.Log(hits)
-	if a.state != "" || a.fails != 0 {
+	f := newFake(t, 7500)
+	f.updated -= 54 * 3600
+	a := ready(t, f.URL)
+	wait := a.step()
+	if a.state != "" {
 		t.Fatal(a.why)
 	}
-	if hits[0] != "/robots.txt" || !strings.HasSuffix(hits[1], "/alliance") || !strings.HasSuffix(hits[2], "item-13468") {
-		t.Error("rules first, then the list, then starred items")
+	if len(f.hits) != 5 { // houses, items, history, recipes, one starred item
+		t.Error(f.hits)
 	}
-	seen := map[string]int{}
-	for _, h := range hits {
-		seen[h]++
-		if seen[h] > 1 {
-			t.Error("asked twice:", h)
-		}
+	if wait < 25*time.Minute || wait > 76*time.Minute {
+		t.Error("next round in", wait)
 	}
 	it := a.store.Items[13468]
-	if it.Avg != 60040 || it.Quantity != 885 || it.Median != 133518 || len(it.History) != 4 {
+	if it.Price != 60040 || it.Listed != 666 || it.Rate != 71 {
 		t.Errorf("%+v", it)
 	}
-	if p := it.History[0].P; p < 90800 || p > 90950 { // the real price that hour a month earlier was about 91,000
-		t.Error("30 days ago:", p)
+	if c := a.store.costs()[13510]; c != 60040+38250 {
+		t.Error("cost to craft:", c)
 	}
-	if a.store.Items[8838].Avg != 987 {
-		t.Error("a variant took the item's place")
-	}
-	if g := a.store.Items[3577]; *g.Cost != 502 || *g.Profit != 768 {
-		t.Error("crafting")
+	if a.store.Items[13510].HasChange || a.store.Items[13510].PerDay != -1 {
+		t.Error("something unknown became a number")
 	}
 	b, err := os.ReadFile(filepath.Join(a.set.AddOns, dataAddon, "Data.lua"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Logf("%d items, file %.1f MB", len(a.store.Items), float64(len(b))/1e6)
 	if strings.Contains(string(b), `\`) || strings.Contains(string(b), `"] =`) {
 		t.Error("a name got out of its quotes")
 	}
+
+	// nothing new: one small request. An hour later: two. Never the big ones again.
+	f.hits = nil
+	a.step()
+	if len(f.hits) != 1 {
+		t.Error("nothing new:", f.hits)
+	}
+	for h := 0; h < 30; h++ {
+		f.hits, f.updated = nil, f.updated+3600
+		if a.step(); len(f.hits) != 2 {
+			t.Error("an hour later:", f.hits)
+		}
+	}
+	if n := len(a.store.Hours); n < 26 || n > 29 {
+		t.Error("hours kept:", n)
+	}
+	for id, h := range a.store.Hourly {
+		if len(h) != len(a.store.Hours) {
+			t.Fatal("columns don't line up", id)
+		}
+	}
+	if n := len(a.store.Fine[13468]); n < 180 || n > 200 {
+		t.Error("a starred item's week:", n)
+	}
+	// the computer was off for a day: the starred item's hours are asked for again
+	f.hits, f.updated = nil, f.updated+86400
+	if a.step(); len(f.hits) != 3 || !strings.Contains(f.hits[2], "/history/13468") {
+		t.Error("after a gap:", f.hits)
+	}
+	b, _ = os.ReadFile(filepath.Join(a.set.AddOns, dataAddon, "Data.lua"))
+	t.Logf("later: %.1f MB", float64(len(b))/1e6)
 	os.WriteFile("/tmp/Data.lua", b, 0o644)
-	if again := loadStore(a.storePath(), a.set.House.path()); len(again.Items) != len(a.store.Items) || again.Items[13468].Avg != 60040 {
+	if again := loadStore(a.storePath(), a.set.House.path()); len(again.Items) != len(a.store.Items) || len(again.Days) != 48 {
 		t.Error("not kept")
 	}
-	if w := a.step(); w < 4*time.Minute || w > 6*time.Minute {
-		t.Error("the wait between pages at 12 an hour:", w)
+	if other := loadStore(a.storePath(), "eu/pvp/horde"); len(other.Items) != 0 {
+		t.Error("prices of another house")
 	}
 }
 
 func TestStopsWhenAsked(t *testing.T) {
-	for _, code := range []int{403, 429, 503} {
-		var hits []string
-		srv := fake(t, time.Now(), &hits, func(w http.ResponseWriter, r *http.Request) bool {
-			if r.URL.Path == "/robots.txt" {
-				return false
+	for code, least := range map[int]time.Duration{403: 5 * time.Hour, 429: 2 * time.Hour, 503: 50 * time.Minute} {
+		f := newFake(t, 200)
+		f.answer = func(w http.ResponseWriter, r *http.Request) bool {
+			if code == 429 {
+				w.Header().Set("Retry-After", "7200")
 			}
 			w.WriteHeader(code)
 			return true
-		})
-		a := ready(t, srv.URL)
-		if w := a.step(); w < 5*time.Hour || a.state != "blocked" {
+		}
+		a := ready(t, f.URL)
+		if w := a.step(); w < least || a.state != "blocked" {
 			t.Error(code, w, a.state)
 		}
-		n := len(hits)
 		a.step()
-		b := newApp(a.dir, srv.URL) // closed and started again
-		if w := b.step(); w < 5*time.Hour || len(hits) != n {
-			t.Error("asked again too soon", hits)
+		b := newApp(a.dir, f.URL) // closed and started again
+		b.step()
+		if len(f.hits) != 1 {
+			t.Error("asked again too soon", f.hits)
 		}
-		srv.Close()
 	}
 }
 
-func TestRobots(t *testing.T) {
-	var hits []string
-	srv := fake(t, time.Now(), &hits, func(w http.ResponseWriter, r *http.Request) bool {
-		if r.URL.Path == "/robots.txt" {
-			fmt.Fprint(w, "User-agent: *\nDisallow: /auctionHouse/\n")
+func TestTrouble(t *testing.T) {
+	f := newFake(t, 200)
+	a := ready(t, f.URL)
+	a.step()
+	f.updated += 3600
+	f.answer = func(w http.ResponseWriter, r *http.Request) bool {
+		if strings.HasPrefix(r.URL.Path, "/api/forever/v1/items") {
+			fmt.Fprint(w, `{"fields":["id","something"],"rows":[]}`)
 			return true
 		}
 		return false
-	})
-	defer srv.Close()
-	a := ready(t, srv.URL)
-	a.step()
-	if len(hits) != 1 || a.state != "blocked" {
-		t.Error(hits, a.state)
 	}
-	if len(robots("User-agent: *\nDisallow: /\n")) != 1 || len(robots("User-agent: SemrushBot\nDisallow: /\n\nUser-agent: *\nAllow: /")) != 0 || len(robots("User-agent: *\nDisallow:\n")) != 0 {
-		t.Error("rules read wrong")
+	w1, w2 := a.step(), a.step()
+	if a.state != "trouble" || w2 <= w1 || len(a.store.Items) != 203 {
+		t.Error(a.state, w1, w2, len(a.store.Items))
 	}
-}
-
-func TestChangedPage(t *testing.T) {
-	var hits []string
-	srv := fake(t, time.Now(), &hits, func(w http.ResponseWriter, r *http.Request) bool {
-		if r.URL.Path == "/robots.txt" {
-			return false
-		}
-		fmt.Fprint(w, "<html>something else</html>")
-		return true
-	})
-	defer srv.Close()
-	a := ready(t, srv.URL)
-	w1 := a.step()
-	w2 := a.step()
-	if a.state != "trouble" || w1 < 8*time.Minute || w2 < 16*time.Minute {
-		t.Error(a.state, w1, w2)
-	}
-}
-
-func TestThin(t *testing.T) {
-	it, now := &item{}, time.Now().Unix()
-	for h := int64(0); h < 24*120; h++ {
-		it.add(point{now - h*3600, 100 + h, 5})
-	}
-	it.thin(now)
-	if n := len(it.History); n > 185 || n < 160 {
-		t.Error(n)
+	f.answer = nil
+	if a.step(); a.state != "" {
+		t.Error(a.why)
 	}
 }
 
@@ -187,13 +236,13 @@ func TestPageIsPrivate(t *testing.T) {
 		h.ServeHTTP(w, r)
 		return w.Code
 	}
-	if try("GET", "evil.com", "/state", "", "") != 403 || try("POST", "127.0.0.1:47616", "/set", "", `{}`) != 403 || try("GET", "127.0.0.1:47616", "/", "", "") != 200 {
+	if try("GET", "evil.com", "/state", "", "") != 403 || try("POST", "127.0.0.1:47616", "/set", "", `{}`) != 403 || try("GET", "127.0.0.1:47616", "/", "", "") != 200 || try("GET", "127.0.0.1:47616", "/state", "", "") != 200 {
 		t.Error("open to others")
 	}
-	if try("POST", "127.0.0.1:47616", "/set", "k", `{"house":"https://evil.com/auctionHouse/a/b/alliance"}`) != 400 || try("POST", "127.0.0.1:47616", "/set", "k", `{"addons":"/etc"}`) != 400 {
+	if try("POST", "127.0.0.1:47616", "/set", "k", `{"region":"../x"}`) != 400 || try("POST", "127.0.0.1:47616", "/set", "k", `{"addons":"/etc"}`) != 400 {
 		t.Error("takes anything")
 	}
-	if try("POST", "127.0.0.1:47616", "/set", "k", `{"house":"https://www.wowauctions.net/auctionHouse/forever-us/pvp-forever-us/horde/black-lotus-13468","hourly":5}`) != 200 || a.set.House.Faction != "horde" || a.set.Hourly != 5 {
+	if try("POST", "127.0.0.1:47616", "/set", "k", `{"region":"eu","ruleset":"rp","faction":"horde"}`) != 200 || a.set.House != (house{"eu", "rp", "horde"}) {
 		t.Error("settings")
 	}
 }

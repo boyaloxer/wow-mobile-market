@@ -1,5 +1,5 @@
-// The WoW Mobile companion: reads auction prices from wowauctions.net, a few pages an hour, and writes them where the
-// Market app on the phone can see them.
+// The WoW Mobile companion: reads auction prices from Umbral Market once an hour and writes them where the Market app on the
+// phone can see them.
 package main
 
 import (
@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"log"
-	"math"
 	mrand "math/rand"
 	"net"
 	"net/http"
@@ -18,48 +17,39 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
-	"sort"
 	"strings"
 	"sync"
 	"time"
 )
 
-const version = "0.1"
-const home = "https://www.wowauctions.net"
+const version = "0.2"
+const home = "https://umbralmarket.com"
 const port = "47616"
 
 //go:embed page.html
 var pageHTML string
 
-var professions = []string{"alchemy", "blacksmithing", "cooking", "enchanting", "engineering", "first-aid", "leatherworking", "mining", "tailoring"}
+type house struct{ Region, Ruleset, Faction string }
 
-type house struct{ Server, Realm, Faction string }
-
-func (h house) path() string { return h.Server + "/" + h.Realm + "/" + h.Faction }
-
-var slug = regexp.MustCompile(`^[a-z0-9-]{1,60}$`)
-
-// the address of any page of an auction house on the site
-func parseHouse(s string) (h house, err error) {
-	u, err := url.Parse(strings.TrimSpace(s))
-	if err != nil || (u.Host != "www.wowauctions.net" && u.Host != "wowauctions.net") {
-		return h, errors.New("paste the address of your auction house on www.wowauctions.net")
+func (h house) path() string { return h.Region + "/" + h.Ruleset + "/" + h.Faction }
+func (h house) valid() bool {
+	in := func(v string, l ...string) bool {
+		for _, x := range l {
+			if v == x {
+				return true
+			}
+		}
+		return false
 	}
-	p := strings.Split(strings.Trim(u.Path, "/"), "/")
-	if len(p) < 4 || p[0] != "auctionHouse" || !slug.MatchString(p[1]) || !slug.MatchString(p[2]) || (p[3] != "alliance" && p[3] != "horde" && p[3] != "neutral") {
-		return h, errors.New("that address should end in /alliance, /horde or /neutral")
-	}
-	return house{p[1], p[2], p[3]}, nil
+	return in(h.Region, "us", "eu") && in(h.Ruleset, "pvp", "normal", "rp", "rppvp") && in(h.Faction, "alliance", "horde", "neutral")
 }
 
 type settings struct {
 	House  house
 	AddOns string
-	Hourly int // pages an hour
 	Paused bool
-	Until  int64 // the site asked us to stay away until then
+	Until  int64 // we were asked to stay away until then
 }
 
 type app struct {
@@ -70,8 +60,9 @@ type app struct {
 	site     *site
 	state    string // for the page: "", "blocked", "trouble"
 	why      string
+	busy     bool
 	next     time.Time
-	fast     int // pages left of the first round
+	last     time.Time // the last round
 	fails    int
 	reads    []time.Time
 	log      []string
@@ -87,171 +78,144 @@ func (a *app) say(f string, v ...any) {
 	}
 }
 
-type job struct {
-	kind, name string
-	id         int
-}
+func (a *app) storePath() string { return filepath.Join(a.dir, "prices.dat") }
 
-// what to read next: the list each hour, every profession once a day, then items: starred ones first, then whichever is longest ago
-func (a *app) choose(stars []int, now int64) *job {
-	s := a.store
-	if now-s.List > 3500 {
-		return &job{kind: "list"}
-	}
-	old := func(id int) int64 {
-		if it := s.Items[id]; it != nil {
-			if it.Gone {
-				return -1
-			}
-			return now - it.Read
-		}
-		return now
-	}
-	var best *job
-	var age int64 = 3500
-	for _, id := range stars {
-		if o := old(id); o > age {
-			best, age = &job{kind: "item", id: id}, o
-		}
-	}
-	// the starred ones never take more than every other page
-	if best != nil && (len(a.reads)%2 == 0 || a.fast > 0) {
-		return best
-	}
-	for _, p := range professions {
-		if now-s.Crafts[p] > 86400 {
-			return &job{kind: "craft", name: p}
-		}
-	}
-	ids := make([]int, 0, len(s.Items))
-	for id := range s.Items {
-		ids = append(ids, id)
-	}
-	sort.Slice(ids, func(x, y int) bool { // what is on the list before what only a recipe names
-		p, q := s.Items[ids[x]], s.Items[ids[y]]
-		if p.Listed != q.Listed {
-			return p.Listed
-		}
-		return ids[x] < ids[y]
-	})
-	var pick *job
-	age = 6 * 3600
-	for _, id := range ids {
-		if o := old(id); o > age {
-			pick, age = &job{kind: "item", id: id}, o
-		}
-	}
-	if pick != nil {
-		return pick
-	}
-	return best
-}
-
-func (a *app) read(j *job) (string, error) {
-	h := a.set.House
-	site := a.site
-	a.Unlock()
-	var list listPage
-	var it itemPage
-	var craft craftPage
-	var err error
-	switch j.kind {
-	case "list":
-		err = site.page("/auctionHouse/"+h.path(), &list)
-	case "item":
-		err = site.page(fmt.Sprintf("/auctionHouse/%s/item-%d", h.path(), j.id), &it)
-	case "craft":
-		err = site.page("/professions/"+h.path()+"/"+j.name, &craft)
-	}
-	a.Lock()
-	if h != a.set.House { // changed meanwhile
-		return "", nil
-	}
-	if err == errGone && j.kind == "item" {
-		a.store.item(j.id, "").Gone = true
-		return "", nil
-	}
-	if err != nil {
+// one round: what the site has that is new. Whole houses only: the prices each hour, the daily history once a day, the
+// recipes once a week, and the last week by the hour for starred items (once, and again only after a gap).
+func (a *app) round(h house, s *store, stars []int) (string, error) {
+	now := time.Now().Unix()
+	var hs housesAnswer
+	if err := a.site.get("/houses?region="+h.Region, &hs); err != nil {
 		return "", err
 	}
-	switch j.kind {
-	case "list":
-		return "Read the most traded items", a.store.takeList(&list)
-	case "item":
-		err = a.store.takeItem(j.id, &it)
-		return "Read " + a.store.item(j.id, "").Name, err
+	set, id := "", 0
+	for _, x := range hs.Sets { // by its name: letters and numbers may change
+		if x.Ruleset == h.Ruleset && !x.Empty {
+			set, id = x.Set, x.Houses[h.Faction]
+		}
 	}
-	return "Read " + j.name, a.store.takeCrafts(j.name, &craft)
+	if set == "" || id == 0 {
+		return "", errors.New("Umbral Market doesn't list this auction house now")
+	}
+	if hs.Updated <= 0 || hs.Updated > now+3600 {
+		hs.Updated = now
+	}
+	text := "No newer prices yet"
+	if hs.Updated > s.Updated || len(s.Items) == 0 {
+		gap := hs.Updated - s.Updated
+		var it itemsAnswer
+		if err := a.site.get("/items?region="+h.Region+"&set="+url.QueryEscape(set)+"&faction="+h.Faction, &it); err != nil {
+			return "", err
+		}
+		if err := s.takeItems(&it, hs.Updated); err != nil {
+			return "", err
+		}
+		text = fmt.Sprintf("New prices for %d items", len(s.Items))
+		if gap > 3*3600 { // the computer was off: starred items get their missing hours
+			s.FineAt = map[int]int64{}
+		}
+	}
+	if now-s.DailyAt > 20*3600 {
+		var hi historyAnswer
+		if err := a.site.get(fmt.Sprintf("/history?region=%s&house=%d", h.Region, id), &hi); err != nil {
+			return "", err
+		}
+		if err := s.takeHistory(&hi); err != nil {
+			return "", err
+		}
+		text += fmt.Sprintf(", %d days of history", len(s.Days))
+	}
+	if now-s.RecipAt > 7*86400 {
+		var r recipesAnswer
+		if err := a.site.get("/recipes", &r); err != nil {
+			return "", err
+		}
+		if err := s.takeRecipes(&r); err != nil {
+			return "", err
+		}
+	}
+	keep := map[int]bool{}
+	for _, star := range stars {
+		keep[star] = true
+		if s.Items[star] == nil || s.FineAt[star] > 0 {
+			continue
+		}
+		time.Sleep(a.pause())
+		var p pointsAnswer
+		if err := a.site.get(fmt.Sprintf("/history/%d?region=%s&house=%d&period=7d", star, h.Region, id), &p); err != nil {
+			return "", err
+		}
+		if err := s.takeFine(star, &p); err != nil {
+			return "", err
+		}
+	}
+	for x := range s.Fine {
+		if !keep[x] {
+			delete(s.Fine, x)
+			delete(s.FineAt, x)
+		}
+	}
+	return text, nil
 }
 
-func (a *app) storePath() string { return filepath.Join(a.dir, "prices.json") }
+func (a *app) pause() time.Duration {
+	if a.site.base != home {
+		return 0 // the tests
+	}
+	return time.Second
+}
 
-// one page. Returns how long to wait for the next.
+// a round if one is due. Returns how long to wait for the next.
 func (a *app) step() time.Duration {
 	a.Lock()
-	defer a.Unlock()
 	if a.set.Paused {
+		a.Unlock()
 		return time.Hour
 	}
 	if left := time.Until(time.Unix(a.set.Until, 0)); left > 0 { // also after the companion was closed and started again
 		a.state = "blocked"
 		if a.why == "" {
-			a.why = "the site asked us to wait"
+			a.why = "Umbral Market asked us to wait"
 		}
+		a.Unlock()
 		return left
 	}
-	gap := time.Hour / time.Duration(a.set.Hourly)
-	gap += time.Duration((mrand.Float64() - .5) * .3 * float64(gap))
-	j := a.choose(readStars(a.set.AddOns), time.Now().Unix())
-	if j == nil {
-		a.fast = 0
-		return gap
+	h, s, stars := a.set.House, a.store, readStars(a.set.AddOns)
+	a.busy = true
+	a.Unlock()
+	text, err := a.round(h, s, stars) // only this goroutine touches a store's insides, the page gets counts taken below
+	a.Lock()
+	defer a.Unlock()
+	a.busy, a.last = false, time.Now()
+	if h != a.set.House { // changed meanwhile: start on the new one
+		return time.Second
 	}
-	a.reads = append(a.reads, time.Now())
-	for len(a.reads) > 0 && time.Since(a.reads[0]) > time.Hour {
-		a.reads = a.reads[1:]
+	if len(s.Items) > 0 { // also when only a later part failed
+		if e := s.save(a.storePath()); e != nil {
+			a.say("Couldn't save: %v", e)
+		}
+		a.export()
 	}
-	text, err := a.read(j)
-	if a.fast > 0 {
-		a.fast--
-	}
+	a.counted()
 	if err != nil {
 		a.fails++
-		a.fast = 0
 		a.why = err.Error()
+		a.say("Didn't work: %v", err)
 		var b *blocked
 		if errors.As(err, &b) {
 			a.state = "blocked"
-			a.say("Stopped: %s", b.why)
-			if a.fails >= 3 { // told three times: only a person starts it again
-				a.set.Paused = true
-			}
 			a.set.Until = time.Now().Add(b.wait).Unix()
 			a.saveSettings()
 			return b.wait
 		}
 		a.state = "trouble"
-		a.say("Didn't work: %v", err)
-		if j.kind == "item" {
-			a.store.item(j.id, "").Read = time.Now().Unix() // not the same one again at once
-		}
-		return min(6*time.Hour, time.Duration(float64(gap)*math.Pow(2, float64(min(a.fails, 8)))))
+		return min(6*time.Hour, time.Duration(5<<min(a.fails, 7))*time.Minute)
 	}
 	a.fails, a.state, a.why = 0, "", ""
-	if text != "" {
-		a.say("%s", text)
-	}
-	for _, it := range a.store.Items {
-		it.thin(time.Now().Unix())
-	}
-	if err := a.store.save(a.storePath()); err != nil {
-		a.say("Couldn't save: %v", err)
-	}
-	a.export()
-	if a.fast > 0 {
-		return time.Duration(8+mrand.Intn(5)) * time.Second
-	}
-	return gap
+	a.say("%s", text)
+	// Blizzard publishes once an hour, Umbral Market looks every 5 minutes; spread out, so not everyone asks at once
+	due := time.Until(time.Unix(s.Updated, 0).Add(68 * time.Minute))
+	return max(25*time.Minute, min(70*time.Minute, due)) + time.Duration(mrand.Intn(300))*time.Second
 }
 
 func (a *app) export() {
@@ -300,57 +264,54 @@ func findAddOns() string {
 
 func newApp(dir, base string) *app {
 	a := &app{dir: dir, site: newSite(base), wake: make(chan struct{}, 1)}
-	a.set = settings{House: house{"forever-us", "pvp-forever-us", "alliance"}, AddOns: findAddOns(), Hourly: 12}
+	a.site.count = func() {
+		a.Lock()
+		a.reads = append(a.reads, time.Now())
+		for time.Since(a.reads[0]) > time.Hour {
+			a.reads = a.reads[1:]
+		}
+		a.Unlock()
+	}
+	a.set = settings{House: house{"us", "pvp", "alliance"}, AddOns: findAddOns()}
 	if b, err := os.ReadFile(filepath.Join(dir, "settings.json")); err == nil {
 		s := a.set
-		if json.Unmarshal(b, &s) == nil && slug.MatchString(s.House.Server) && slug.MatchString(s.House.Realm) && slug.MatchString(s.House.Faction) {
+		if json.Unmarshal(b, &s) == nil && s.House.valid() {
 			a.set = s
 		}
 	}
-	a.set.Hourly = max(1, min(30, a.set.Hourly))
-	a.open()
-	return a
-}
-func (a *app) open() {
 	a.store = loadStore(a.storePath(), a.set.House.path())
-	a.fast = 0
-	if len(a.store.Items) < 60 {
-		a.fast = 20
-	}
-	for _, it := range a.store.Items { // what was read a short while ago stays; the hourly round goes on from there
-		it.thin(time.Now().Unix())
-	}
+	a.counted()
+	return a
 }
 
 // ---- the page in the browser: only this computer can reach it, and only our own page can change anything
 type view struct {
-	Version, State, Why, House, Realm, Faction, AddOns, WriteErr string
-	Hourly, Items, Read, Hour, Stars                             int
-	Paused                                                       bool
-	Prices, Wrote, Next                                          int64
-	Log                                                          []string
+	Version, State, Why, Region, Ruleset, Faction, AddOns, WriteErr string
+	Items, Days, Hour                                               int
+	Paused, Busy                                                    bool
+	Prices, Next                                                    int64
+	Log                                                             []string
+}
+
+// numbers for the page, taken while the store is at rest
+var counts struct {
+	items, days int
+	updated     int64
+}
+
+func (a *app) counted() {
+	counts.items, counts.days, counts.updated = len(a.store.Items), len(a.store.Days), a.store.Updated
 }
 
 func (a *app) view() view {
 	a.Lock()
 	defer a.Unlock()
-	v := view{Version: version, State: a.state, Why: a.why, House: home + "/auctionHouse/" + a.set.House.path(), Realm: a.set.House.Realm, Faction: a.set.House.Faction, AddOns: a.set.AddOns, WriteErr: a.writeErr, Hourly: a.set.Hourly, Paused: a.set.Paused, Next: a.next.Unix(), Log: append([]string{}, a.log...), Stars: len(readStars(a.set.AddOns))}
-	for _, it := range a.store.Items {
-		if it.Listed {
-			v.Items++
-			v.Prices = max(v.Prices, it.Seen)
-		}
-		if it.Read > 0 && it.Listed {
-			v.Read++
-		}
-	}
+	v := view{Version: version, State: a.state, Why: a.why, Region: a.set.House.Region, Ruleset: a.set.House.Ruleset, Faction: a.set.House.Faction, AddOns: a.set.AddOns, WriteErr: a.writeErr,
+		Paused: a.set.Paused, Busy: a.busy, Next: a.next.Unix(), Log: append([]string{}, a.log...), Items: counts.items, Days: counts.days, Prices: counts.updated}
 	for _, t := range a.reads {
 		if time.Since(t) < time.Hour {
 			v.Hour++
 		}
-	}
-	if !a.wrote.IsZero() {
-		v.Wrote = a.wrote.Unix()
 	}
 	return v
 }
@@ -358,33 +319,35 @@ func (a *app) view() view {
 func (a *app) change(in map[string]any) error {
 	a.Lock()
 	defer a.Unlock()
-	if v, ok := in["house"].(string); ok {
-		h, err := parseHouse(v)
-		if err != nil {
-			return err
+	text := func(k, old string) string {
+		if v, ok := in[k].(string); ok {
+			return v
 		}
-		if h != a.set.House {
-			a.store.save(a.storePath())
-			a.set.House = h
-			a.open()
-			a.say("Now following %s, %s", h.Realm, h.Faction)
-		}
+		return old
+	}
+	h := house{text("region", a.set.House.Region), text("ruleset", a.set.House.Ruleset), text("faction", a.set.House.Faction)}
+	if !h.valid() {
+		return errors.New("there is no such auction house")
 	}
 	if v, ok := in["addons"].(string); ok {
 		v = filepath.Clean(strings.Trim(strings.TrimSpace(v), `"`))
 		if st, err := os.Stat(v); err != nil || !st.IsDir() || !strings.EqualFold(filepath.Base(v), "AddOns") {
 			return errors.New("that isn't an AddOns folder")
 		}
-		a.set.AddOns = v
-		a.export()
+		if v != a.set.AddOns {
+			a.set.AddOns = v
+			if !a.busy && len(a.store.Items) > 0 {
+				a.export()
+			}
+		}
 	}
-	if v, ok := in["hourly"].(float64); ok {
-		a.set.Hourly = max(1, min(30, int(v)))
+	if h != a.set.House {
+		a.set.House = h
+		a.store = loadStore(a.storePath(), h.path())
+		a.counted()
+		a.say("Now following another auction house")
 	}
 	if v, ok := in["paused"].(bool); ok {
-		if a.set.Paused && !v {
-			a.fails = 0
-		}
 		a.set.Paused = v
 	}
 	a.saveSettings()
@@ -405,11 +368,14 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 			http.Error(w, "unreadable", 400)
 			return
 		}
+		a.Lock()
+		before := a.set.House
+		a.Unlock()
 		if err := a.change(in); err != nil {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		a.nudgeIfDue(in)
+		a.nudgeIfDue(before)
 	})
 	m.HandleFunc("POST /quit", func(w http.ResponseWriter, r *http.Request) { quit() })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -421,15 +387,12 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 	})
 }
 
-// a new house or going on after a pause starts at once; other changes wait their turn, so clicking can't hurry the site
-func (a *app) nudgeIfDue(in map[string]any) {
+// a new house, or going on after a pause, starts at once: but not over and over
+func (a *app) nudgeIfDue(before house) {
 	a.Lock()
-	recent := len(a.reads) > 0 && time.Since(a.reads[len(a.reads)-1]) < 5*time.Second
-	stuck := a.state == "blocked"
+	due := !a.set.Paused && !a.busy && (a.set.House != before || time.Since(a.last) > time.Hour)
 	a.Unlock()
-	_, h := in["house"]
-	p, ok := in["paused"].(bool)
-	if (h || ok && !p) && !recent && !stuck {
+	if due {
 		a.nudge()
 	}
 }

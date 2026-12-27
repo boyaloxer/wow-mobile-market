@@ -1,10 +1,9 @@
 ## Interface: 16001
 ## Title: WoW Mobile: Market
-## Notes: Auction prices, charts and history on your phone. Real prices with the WoW Mobile companion, sample prices without.
-## Version: 0.3
+## Notes: Auction prices, charts and history on your phone. Real prices with the WoW Mobile companion (Data by Umbral Market, umbralmarket.com/forever), sample prices without.
+## Version: 0.4
 ## X-License: GPL-2.0-only
 ## Dependencies: WoWMobile
-## OptionalDeps: WoWMobile_MarketData
 
 Prices.lua
 Live.lua

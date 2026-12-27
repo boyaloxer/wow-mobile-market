@@ -1,16 +1,20 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.3", author = "WoW Mobile", start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.4", author = "WoW Mobile", start = "main",
 	onInit = function(app)
 		app.db.range = app.db.range or "1D"
 		app.db.watch = app.db.watch or { 13468, 12360, 14047, 13444, 7078 }
 		app.db.bells = app.db.bells or {} -- item id -> the price when it was set
-		if (app.db.live or false) ~= (M.LIVE or false) then -- from sample prices to real ones: alerts start over
-			app.db.live = M.LIVE
-			for id in pairs(app.db.bells) do app.db.bells[id] = M.byID[id] and M.Price(M.byID[id], 0) or nil end
+		M.Learnt = function()
+			if (app.db.live or 1) ~= (M.LIVE and 2 or 1) then -- from sample prices to real ones: alerts start over
+				app.db.live = M.LIVE and 2 or 1
+				for id in pairs(app.db.bells) do app.db.bells[id] = M.byID[id] and M.Price(M.byID[id], 0) or nil end
+			end
 		end
+		if next(app.db.bells) then app:After(8, M.Learn) end -- alerts need the prices; otherwise they load with the first screen
 		app:Every(60, function()
+			if not M.learnt then return end
 			for id, was in pairs(app.db.bells) do
 				local it = M.byID[id]
 				local now = it and M.Price(it, 0)
@@ -79,7 +83,7 @@ local function itemRow(parent)
 		local seen = M.Back(it, hours)
 		setFace(pic, it)
 		name:SetText(M.Name(it))
-		sub:SetText(M.Listed(it, 0) .. " listed")
+		sub:SetText(BreakUpLargeNumbers(M.Listed(it, 0)) .. " listed")
 		price:SetText(M.Money(now))
 		move:SetText(percent(p))
 		UI.Paint(move, "SetTextColor", col)
@@ -106,6 +110,7 @@ local function priceChart(scroll, height, get)
 	local chart, series
 	local function head(v, ago, bar)
 		local now, first, r = v or series[#series], series[1], range()
+		if not v and box.move then first = now / (1 + box.move) end -- the same change the lists show
 		local p, col = change(now, first)
 		big:SetText(M.Money(now))
 		if box.alone then
@@ -127,16 +132,18 @@ local function priceChart(scroll, height, get)
 		local r = range()
 		local price, it = get()
 		local hours = M.Back(it, r[2])
+		self.move = not (hours < r[2] * .88) and M.Move(it, r[2]) or nil
 		self.alone = M.Known(it, hours + .1) < 2
 		self.since = hours < r[2] * .88 and "since " .. M.When(hours):gsub("^%a", string.lower, hours < 48 and 1 or 0) or nil
 		series = M.Series(price, hours, 83)
 		local _, col = change(series[83], series[1])
+		if self.move then col = self.move >= 0 and "good" or "danger" end
 		if self.alone then col = "sub" end
 		local bars
-		if self.candles and M.Known(it, hours) >= 24 then
+		if self.candles and M.Known(it, hours) >= 20 then
 			bars = {}
 			for i = 1, 24 do bars[#bars + 1] = M.Day(it, 0, hours * (24 - i) / 24, hours * (25 - i) / 24) end
-			if #bars < 24 then bars = nil end -- with holes they would stand at the wrong time
+			if #bars < 22 then bars = nil end -- with holes they would stand at the wrong time
 		end
 		chart:Set({ values = series, bars = bars, color = col, hours = hours }, animate)
 		pick:Refresh()
@@ -213,6 +220,8 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 		if not chart or not chart.d then return end
 		local now = v or chart.d.values[#chart.d.values]
 		local p, col = change(now, chart.d.values[1])
+		local m = not v and first and M.Move(first, range()[2])
+		if m then p, col = m * 100, m >= 0 and "good" or "danger" end
 		rise:SetText(percent(p))
 		UI.Paint(rise, "SetTextColor", col)
 		price:SetText(M.Money(now))
@@ -222,12 +231,15 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 	card:SetScript("OnClick", function() if first then app:Open("item", first) end end)
 	chart:SetScript("OnMouseUp", function() if first then app:Open("item", first) end end)
 	s:Add(card, 14)
-	local none = s:Paragraph("No rises to show yet. They appear as the companion learns more prices.")
+	local none = s:Paragraph("Nothing has gone up in this time.")
 	local list = itemList(s)
 	function body.Draw(fresh)
 		local r = range()
-		local up = M.Sorted(r[2], "up")
-		while up[1] and (up[#up].move or 0) <= 0 do up[#up] = nil end -- only what rose
+		local up = {}
+		for _, e in ipairs(M.Sorted(r[2], "up")) do -- only what rose
+			if (e.move or 0) <= 0 or #up >= 300 then break end
+			if M.Matters(e.it) then up[#up + 1] = e end
+		end
 		card:SetShown(up[1] ~= nil)
 		none:SetShown(up[1] == nil)
 		if up[1] then
@@ -260,7 +272,7 @@ app:AddScreen("watch", { title = "Watchlist", build = function(body)
 		for _, id in ipairs(app.db.watch) do if M.byID[id] then l[#l + 1] = { it = M.byID[id] } end end
 		local wait = #app.db.watch - #l
 		none:SetShown(#l == 0 or wait > 0)
-		none:SetText(#app.db.watch == 0 and "Nothing here yet. Open any item and tap its star to follow it." or wait .. (wait == 1 and " starred item has" or " starred items have") .. " no price yet. The companion reads those first.")
+		none:SetText(#app.db.watch == 0 and "Nothing here yet. Open any item and tap its star to follow it." or wait .. (wait == 1 and " starred item is" or " starred items are") .. " not for sale right now.")
 		pick:Refresh()
 		list:Set(l)
 	end
@@ -268,6 +280,7 @@ end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 
 ---------------------------------------------------------------------------
 app:AddScreen("item", { title = "", build = function(body)
+	M.Learn()
 	local s = UI.Scroll(body)
 	body.scroll = s
 	local headline = CreateFrame("Frame", nil, s.body)
@@ -345,9 +358,9 @@ app:AddScreen("item", { title = "", build = function(body)
 
 	top.onDraw = function(r, it, hours)
 		local n = M.Known(it, hours + .1)
-		few:SetShown(n < 12)
-		few:SetText(n < 2 and "Only one price is known yet. The line grows as the companion runs." or "Drawn from " .. n .. " known prices. It gets finer as the companion runs.")
-		style:SetShown(n >= 24)
+		few:SetShown(n < 6)
+		few:SetText(n < 2 and "Only one price is known yet." or "Drawn from " .. n .. " known prices." .. (hours < 30 and " Star this item to get every hour of the last week." or ""))
+		style:SetShown(n >= 20)
 		local v = {}
 		local full = M.Known(it, hours + .1, true) >= 8
 		bars:SetShown(full)
@@ -360,12 +373,13 @@ app:AddScreen("item", { title = "", build = function(body)
 		local low, high, usual
 		if M.LIVE then
 			local d = it.live
-			low, high, usual = d.lo, d.hi, d.md
+			low, high, usual = M.Month(it)
 			num[5]:SetText(d.s and (d.s >= 10 and "about " .. BreakUpLargeNumbers(math.floor(d.s + .5)) or ("%.1f"):format(d.s)) or "-")
 			num[6]:SetText(d.r and ("%d%%"):format(d.r + .5) or "-")
 			num[7]:SetText(d.k and M.Money(d.k) or "-")
-			num[8]:SetText(d.f and (d.f < 0 and "-" or "") .. M.Money(math.abs(d.f)) or "-")
-			UI.Paint(num[8], "SetTextColor", not d.f and "text" or d.f >= 0 and "good" or "danger")
+			local gain = d.k and d.p * .95 - d.k -- the auction house keeps 5%
+			num[8]:SetText(gain and (gain < 0 and "-" or "") .. M.Money(math.abs(gain)) or "-")
+			UI.Paint(num[8], "SetTextColor", not gain and "text" or gain >= 0 and "good" or "danger")
 		else
 			local all = M.Day(it, 0, 0, r[2])
 			for i = 0, 82 do -- the same moments the chart shows
@@ -388,7 +402,7 @@ app:AddScreen("item", { title = "", build = function(body)
 		local it = body.it
 		body:SetTitle(M.Name(it))
 		setFace(pic, it)
-		kind:SetText(kindOf(it) .. "\n" .. (M.LIVE and M.Ago(it.live.t) or "Sample prices"))
+		kind:SetText(kindOf(it) .. "\n" .. (M.LIVE and M.Ago(M.at) or "Sample prices"))
 		-- the days that are known, newest first
 		local list, d = {}, 0
 		while #list <= DAYS and d < 90 do
@@ -436,7 +450,7 @@ local function branchCard(s, depth)
 			r:SetShown(b ~= nil)
 			if b then
 				local n = M.Count(b)
-				r:Set({ title = b.name, value = n > 0 and tostring(n) or "" })
+				r:Set({ title = b.name, value = n > 0 and BreakUpLargeNumbers(n) or "" })
 				UI.Paint(r.title, "SetTextColor", n > 0 and "text" or "faint") -- nothing in it yet
 			end
 		end
@@ -458,7 +472,7 @@ app:AddScreen("browse", { title = "Browse", build = function(body)
 	local list = itemList(s, true)
 	function body.Draw(fresh)
 		local want = strtrim(text):lower()
-		local found = want ~= "" and M.Sorted(range()[2], "up", function(it) return M.Name(it):lower():find(want, 1, true) end) or {}
+		local found = want ~= "" and M.Sorted(range()[2], "up", nil, function(it) return M.Name(it):lower():find(want, 1, true) end) or {}
 		card:Fill(want == "" and M.Tree() or {})
 		none:SetShown(want ~= "" and #found == 0)
 		list:Set(found, fresh)
@@ -468,6 +482,7 @@ end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 
 for depth = 1, 3 do
 	app:AddScreen("cat" .. depth, { title = "", build = function(body)
+		M.Learn()
 		local s = UI.Scroll(body)
 		local card = branchCard(s, depth + 1)
 		local head = s:Add(UI.Segment(s.body, { options = { { "up", "Rising" }, { "down", "Falling" }, { "price", "Price" }, { "name", "A to Z" } }, width = W,
@@ -476,7 +491,7 @@ for depth = 1, 3 do
 		local list = itemList(s, true)
 		function body.Draw(fresh)
 			local b = body.node
-			local found = M.Sorted(range()[2], app.db.sort or "up", function(it) return M.In(b, it) end)
+			local found = M.Sorted(range()[2], app.db.sort or "up", M.Under(b))
 			body:SetTitle(b.name)
 			card:Fill(b.kids)
 			head:SetShown(#found > 1)

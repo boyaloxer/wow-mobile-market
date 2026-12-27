@@ -1,113 +1,156 @@
--- Live: real prices, from the file the companion writes (WoWMobile_MarketData, loaded before this addon).
+-- Live: real prices, from the file the companion writes (the addon WoWMobile_MarketData, loaded when the Market app is opened).
 -- When it is there it takes the place of the sample prices in Prices.lua. What isn't known stays unknown: no price is made up.
 local _, M = ...
-local D = rawget(_G, "WoWMobile_MarketData")
-if type(D) ~= "table" or D.v ~= 1 or type(D.items) ~= "table" or not next(D.items) then return end
-M.SAMPLE, M.LIVE = false, true
-M.at = tonumber(D.at) or 0
+local DATA = "WoWMobile_MarketData"
+local RULES = { pvp = "PvP", normal = "PvE", rp = "Roleplay", rppvp = "Roleplay PvP" }
+local HOUSE = { alliance = "Alliance", horde = "Horde", neutral = "Blackwater" }
 
-local REALM = { pvp = "PvP", pve = "PvE", rp = "RP", rppvp = "RP PvP", ["rp-pvp"] = "RP PvP" }
-do
-	local kind, region = tostring(D.realm):match("^(.-)%-forever%-(%a+)$")
-	M.house = (kind and (REALM[kind] or kind) .. " " .. region:upper() or tostring(D.realm)) .. " " .. tostring(D.faction):gsub("^%l", string.upper)
-end
-
-M.items, M.byID = {}, {}
-for id, r in pairs(D.items) do
-	if type(id) == "number" and type(r) == "table" and tonumber(r.p) and tonumber(r.t) then
-		local it = { id = id, name = tostring(r.n or id), live = r }
-		M.items[#M.items + 1], M.byID[id] = it, it
-	end
-end
-table.sort(M.items, function(a, b) return a.id < b.id end)
-D.items = nil
-
--- an item's points, read when they are first needed: times, prices, amounts (false: not known)
-local function points(it)
-	local h = it.points
-	if h then return h end
-	h = { t = {}, p = {}, q = {} }
-	for t, p, q in tostring(it.live.h or ""):gmatch("(%d+),(%d+),(%-?%d+)") do
-		local n = #h.t + 1
-		h.t[n], h.p[n], q = tonumber(t), tonumber(p), tonumber(q)
-		h.q[n] = q >= 0 and q or false
-	end
-	if #h.t == 0 then h.t[1], h.p[1], h.q[1] = it.live.t, it.live.p, it.live.q end
-	it.points, it.live.h = h, nil
-	return h
-end
--- the last point at or before a time (0: it is older than all)
-local function before(h, t)
-	local lo, hi = 0, #h.t
-	while lo < hi do
-		local mid = math.floor((lo + hi + 1) / 2)
-		if h.t[mid] <= t then lo = mid else hi = mid - 1 end
-	end
-	return lo
-end
-
-function M.Price(it, ago) -- between two known points: on the line from one to the other
-	local h, t = points(it), time() - ago * 3600
-	local i = before(h, t)
-	if i == 0 then return h.p[1] elseif i == #h.t then return h.p[i] end
-	return h.p[i] + (h.p[i + 1] - h.p[i]) * (t - h.t[i]) / (h.t[i + 1] - h.t[i])
-end
-function M.Listed(it, ago)
-	if not ago or ago <= 0 then return tonumber(it.live.q) or 0 end
-	local h, t = points(it), time() - ago * 3600
-	local best, off
-	for i, q in ipairs(h.q) do
-		local d = q and math.abs(h.t[i] - t)
-		if d and (not off or d < off) then best, off = q, d end
-	end
-	return best or 0
-end
-function M.Span(it) return (time() - points(it).t[1]) / 3600 end -- hours that are known
-function M.Back(it, hours) -- a range counts back from the last scan, and no further than is known
-	local h = points(it)
-	return math.max(1, math.min(hours + math.max(0, time() - h.t[#h.t]) / 3600, M.Span(it)))
-end
-function M.Known(it, hours, amounts) -- how many points lie in the last hours
-	local h, from, n = points(it), time() - hours * 3600, 0
-	for i, t in ipairs(h.t) do if t >= from and (not amounts or h.q[i]) then n = n + 1 end end
-	return n
-end
--- the change over some hours, or nil when nobody knows the price that long ago
-function M.Move(it, hours)
-	local h = points(it)
-	local then_, near = h.t[#h.t] - hours * 3600, nil
-	for i, t in ipairs(h.t) do
-		local d = math.abs(t - then_)
-		if i < #h.t and d <= math.max(2, hours * .12) * 3600 and (not near or d < near[1]) then near = { d, h.p[i] } end
-	end
-	return near and near[2] > 0 and h.p[#h.p] / near[2] - 1 or nil
-end
-function M.Day(it, d, from, to) -- what was measured then, or nil
-	local a, b = from or d * 24, to or d * 24 + 24
-	local h, now = points(it), time()
-	local o
-	for i, t in ipairs(h.t) do
-		local ago = (now - t) / 3600
-		if ago >= a and ago < b then
-			local p = h.p[i]
-			o = o or { low = p, high = p, open = p, sum = 0, n = 0, many = 0, m = 0 }
-			o.low, o.high, o.close, o.sum, o.n = math.min(o.low, p), math.max(o.high, p), p, o.sum + p, o.n + 1
-			if h.q[i] then o.many, o.m = o.many + h.q[i], o.m + 1 end
+function M.LoadLive()
+	if M.tried then return M.LIVE end
+	M.tried = true
+	local load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
+	if load then pcall(load, DATA) end
+	local D = rawget(_G, DATA)
+	if type(D) ~= "table" or D.v ~= 2 or type(D.items) ~= "table" or not next(D.items) then return false end
+	local days, hours, at = D.days or {}, D.hours or {}, tonumber(D.at) or 0
+	M.SAMPLE, M.LIVE, M.at = false, true, at
+	M.house = ("%s %s %s"):format(tostring(D.region):upper(), RULES[D.ruleset] or tostring(D.ruleset), HOUSE[D.faction] or tostring(D.faction))
+	M.items, M.byID = {}, {}
+	for id, r in pairs(D.items) do
+		if type(id) == "number" and type(r) == "table" and tonumber(r.p) then
+			local it = { id = id, name = tostring(r.n or id), live = r }
+			M.items[#M.items + 1], M.byID[id] = it, it
 		end
 	end
-	if not o then return end
-	o.usual, o.listed = o.sum / o.n, o.m > 0 and o.many / o.m or nil
-	return o
+	table.sort(M.items, function(a, b) return a.id < b.id end)
+	_G[DATA] = nil
+
+	-- "3,,4" ending at the newest of n columns: calls fn(column, value) for the known ones
+	local function each(row, n, fn)
+		if not row then return end
+		local _, commas = row:gsub(",", "")
+		local i = n - commas
+		for v in (row .. ","):gmatch("(%d*),") do
+			if v ~= "" and i >= 1 then fn(i, tonumber(v)) end
+			i = i + 1
+		end
+	end
+	-- an item's points, read when they are first needed: times, prices, amounts and the day's lowest (false: not known)
+	local function points(it)
+		local h = it.points
+		if h then return h end
+		h = { t = {}, p = {}, q = {}, l = {} }
+		it.points = h
+		local r = it.live
+		local fine = {} -- the newest part, by the hour
+		if r.w then
+			for t, p, q in r.w:gmatch("(%d+),(%d+),(%d+)") do fine[#fine + 1] = { tonumber(t), tonumber(p), tonumber(q) } end
+		else
+			local by = {}
+			each(r.h, #hours, function(i, v) by[i] = { hours[i], v, false } end)
+			each(r.hq, #hours, function(i, v) if by[i] then by[i][3] = v end end)
+			for i = 1, #hours do if by[i] then fine[#fine + 1] = by[i] end end
+		end
+		if not fine[1] or fine[#fine][1] < at then fine[#fine + 1] = { at, r.p, r.q } end
+		if r.c and fine[1][1] > at - 82800 then -- the price a day ago, from the change since
+			table.insert(fine, 1, { at - 86400, math.floor(r.p / (1 + r.c / 100) + .5), false })
+		end
+		-- before that by the day: a day's price stands at its noon
+		local by = {}
+		each(r.d, #days, function(i, v) by[i] = { days[i] + 43200, v, false, false } end)
+		each(r.dq, #days, function(i, v) if by[i] then by[i][3] = v end end)
+		each(r.dl, #days, function(i, v) if by[i] then by[i][4] = v end end)
+		local function add(e) local n = #h.t + 1 h.t[n], h.p[n], h.q[n], h.l[n] = e[1], e[2], e[3], e[4] or false end
+		for i = 1, #days do if by[i] and by[i][1] < fine[1][1] - 7200 then add(by[i]) end end
+		for _, e in ipairs(fine) do add(e) end
+		r.d, r.dq, r.dl, r.h, r.hq, r.w = nil, nil, nil, nil, nil, nil
+		return h
+	end
+	-- the last point at or before a time (0: it is older than all)
+	local function before(h, t)
+		local lo, hi = 0, #h.t
+		while lo < hi do
+			local mid = math.floor((lo + hi + 1) / 2)
+			if h.t[mid] <= t then lo = mid else hi = mid - 1 end
+		end
+		return lo
+	end
+
+	function M.Price(it, ago) -- between two known points: on the line from one to the other
+		if ago <= 0 then return it.live.p end
+		local h, t = points(it), time() - ago * 3600
+		local i = before(h, t)
+		if i == 0 then return h.p[1] elseif i == #h.t then return h.p[i] end
+		return h.p[i] + (h.p[i + 1] - h.p[i]) * (t - h.t[i]) / (h.t[i + 1] - h.t[i])
+	end
+	function M.Listed(it, ago)
+		if not ago or ago <= 0 then return tonumber(it.live.q) or 0 end
+		local h, t = points(it), time() - ago * 3600
+		local best, off
+		for i, q in ipairs(h.q) do
+			local d = q and math.abs(h.t[i] - t)
+			if d and (not off or d < off) then best, off = q, d end
+		end
+		return best or 0
+	end
+	function M.Span(it) return (time() - points(it).t[1]) / 3600 end -- hours that are known
+	function M.Back(it, hours) -- a range counts back from the last scan, and no further than is known
+		return math.max(1, math.min(hours + math.max(0, time() - at) / 3600, M.Span(it)))
+	end
+	function M.Known(it, hours, amounts) -- how many points lie in the last hours
+		local h, from, n = points(it), time() - hours * 3600, 0
+		for i, t in ipairs(h.t) do if t >= from and (not amounts or h.q[i]) then n = n + 1 end end
+		return n
+	end
+	-- the change over some hours, or nil when nobody knows the price that long ago
+	function M.Move(it, hours)
+		local r = it.live
+		local c = hours <= 24 and r.c or hours <= 168 and hours > 24 and r.c7 or hours > 168 and hours <= 720 and r.c30 or hours > 720 and r.ca
+		return c and c / 100 or nil
+	end
+	-- a rise means little when hardly any are for sale, or for things worth a few copper
+	function M.Matters(it) return it.live.q >= 5 and it.live.p >= 1000 end
+	function M.Day(it, d, from, to) -- what was measured then, or nil
+		local a, b = from or d * 24, to or d * 24 + 24
+		local h, now = points(it), time()
+		local o
+		for i, t in ipairs(h.t) do
+			local ago = (now - t) / 3600
+			if ago >= a and ago < b then
+				local p, l = h.p[i], h.l[i] or h.p[i]
+				o = o or { low = l, high = p, open = p, sum = 0, n = 0, many = 0, m = 0 }
+				o.low, o.high, o.close, o.sum, o.n = math.min(o.low, l), math.max(o.high, p), p, o.sum + p, o.n + 1
+				if h.q[i] then o.many, o.m = o.many + h.q[i], o.m + 1 end
+			end
+		end
+		if not o then return end
+		o.usual, o.listed = o.sum / o.n, o.m > 0 and o.many / o.m or nil
+		return o
+	end
+	-- lowest, highest and usual (the middle one of the days) in the last 30 days
+	function M.Month(it)
+		local h, lo, hi, mid = points(it), math.huge, 0, {}
+		for i, t in ipairs(h.t) do
+			if t >= at - 30.6 * 86400 then
+				lo, hi = math.min(lo, h.l[i] or h.p[i]), math.max(hi, h.p[i])
+				if i == #h.t or math.floor(t / 86400) ~= math.floor(h.t[i + 1] / 86400) then mid[#mid + 1] = h.p[i] end
+			end
+		end
+		if #mid < 5 then return end
+		table.sort(mid)
+		return math.min(lo, it.live.m or lo), hi, mid[math.floor(#mid / 2) + 1]
+	end
+	M.RANGES = { { "1D", 24, "today" }, { "1W", 168, "this week" }, { "1M", 720, "this month" }, { "All", math.max(744, days[1] and (at - days[1]) / 3600 or 0), "since " .. M.DayName(days[1] and math.floor((time() - days[1]) / 86400) or 31) } }
+	function M.Note()
+		local s = "Data by Umbral Market (umbralmarket.com/forever), " .. M.house .. ", " .. M.Ago(at) .. "."
+		if time() - at > 4 * 3600 then s = s .. " If prices stay this old, check that the companion is running." end
+		return s
+	end
+	return true
 end
-M.RANGES = { { "1D", 24, "today" }, { "1W", 168, "this week" }, { "1M", 720, "this month" } }
 
 function M.Ago(t)
 	local m = math.max(0, math.floor((time() - t) / 60))
 	if m < 1 then return "just now" elseif m < 90 then return m .. " min ago" elseif m < 2880 then return math.floor(m / 60 + .5) .. " hours ago" end
 	return math.floor(m / 1440 + .5) .. " days ago"
-end
-function M.Note()
-	local s = "Prices from wowauctions.net, " .. M.house .. ", " .. M.Ago(M.at) .. "."
-	if time() - M.at > 4 * 3600 then s = s .. " If they stay this old, check that the companion is running." end
-	return s
 end
