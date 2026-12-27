@@ -1,62 +1,80 @@
 -- Prices: SAMPLE PRICES, made up by a formula, so the app can be used before players share real ones. Only this file knows that:
--- the screens ask for M.items, M.Price, M.Listed, M.Day, M.Series and M.Own. Icons, names, bag counts and dates are the game's.
+-- the screens ask for M.items, M.Price, M.Listed, M.Day, M.Series and M.Sorted. Icons, names, categories and dates are the game's.
 local _, M = ...
 local DIR = "Interface\\AddOns\\WoWMobile_Market\\icons\\"
 M.SAMPLE = true
 M.items, M.byID = {}, {}
--- item id, name, kind (and what it is, if not that), copper, how lively, trend a day, usually listed, our own picture
-for i, r in ipairs({
-	{ 13468, "Black Lotus", "Herbs", 1420000, 1.25, .004, 22, pic = "lotus" },
-	{ 13463, "Dreamfoil", "Herbs", 11800, .8, -.002, 940, pic = "leaf" },
-	{ 13465, "Mountain Silversage", "Herbs", 16400, .8, .003, 610, pic = "sage" },
-	{ 8838, "Sungrass", "Herbs", 5200, .8, .001, 720, pic = "leaf" },
-	{ 3821, "Goldthorn", "Herbs", 3900, .8, .002, 480, pic = "leaf" },
-	{ 3356, "Kingsblood", "Herbs", 1700, .8, -.001, 650, pic = "lotus" },
-	{ 2447, "Peacebloom", "Herbs", 310, .9, -.003, 1500, pic = "sage" },
-	{ 12360, "Arcanite Bar", "Metal", 486000, .7, .002, 74, pic = "arcanite" },
-	{ 12363, "Arcane Crystal", "Metal", 431000, .75, .002, 58, pic = "crystal" },
-	{ 12359, "Thorium Bar", "Metal", 7900, .75, -.001, 1310, pic = "thorium" },
-	{ 3860, "Mithril Bar", "Metal", 4300, .75, .001, 980, pic = "arcanite" },
-	{ 3575, "Iron Bar", "Metal", 2100, .75, .001, 870, pic = "thorium" },
-	{ 2840, "Copper Bar", "Metal", 420, .8, -.002, 1900, pic = "thorium" },
-	{ 14342, "Mooncloth", "Cloth", 158000, .8, .001, 96, pic = "moon" },
-	{ 14047, "Runecloth", "Cloth", 1150, .7, -.003, 5200, pic = "cloth" },
-	{ 4338, "Mageweave Cloth", "Cloth", 980, .7, -.002, 3900, pic = "cloth" },
-	{ 4306, "Silk Cloth", "Cloth", 640, .7, -.001, 4400, pic = "cloth" },
-	{ 2592, "Wool Cloth", "Cloth", 520, .75, .001, 2700, pic = "cloth" },
-	{ 2589, "Linen Cloth", "Cloth", 190, .8, -.002, 5100, pic = "cloth" },
-	{ 8170, "Rugged Leather", "Cloth", 1900, .7, -.001, 2100, what = "Leather", pic = "cloth" },
-	{ 4304, "Thick Leather", "Cloth", 1300, .7, .001, 1800, what = "Leather", pic = "cloth" },
-	{ 2318, "Light Leather", "Cloth", 260, .8, -.001, 2500, what = "Leather", pic = "cloth" },
-	{ 13510, "Flask of the Titans", "Potions", 1180000, .8, .002, 18, what = "Flask", pic = "heal" },
-	{ 13452, "Elixir of the Mongoose", "Potions", 39000, .75, .003, 340, what = "Elixir", pic = "leaf" },
-	{ 13444, "Major Mana Potion", "Potions", 28500, .7, .003, 430, pic = "mana" },
-	{ 13446, "Major Healing Potion", "Potions", 17600, .7, .001, 520, pic = "heal" },
-	{ 929, "Healing Potion", "Potions", 1400, .8, -.001, 610, pic = "heal" },
-	{ 7078, "Essence of Fire", "Magic", 214000, 1.1, .003, 44, pic = "fire" },
-	{ 7080, "Essence of Water", "Magic", 168000, 1, .002, 51, pic = "mana" },
-	{ 7076, "Essence of Earth", "Magic", 121000, .9, -.001, 63, pic = "thorium" },
-	{ 12803, "Living Essence", "Magic", 93000, .9, .001, 70, pic = "leaf" },
-	{ 14344, "Large Brilliant Shard", "Magic", 62000, .85, -.002, 260, pic = "shard" },
-	{ 16203, "Greater Eternal Essence", "Magic", 88000, .85, .001, 190, pic = "crystal" },
-	{ 16204, "Illusion Dust", "Magic", 14500, .8, -.002, 840, pic = "shard" },
-	{ 10940, "Strange Dust", "Magic", 900, .85, -.003, 1700, pic = "shard" },
+-- item id, name, class, subclass, slot (these three only for a client that can't tell), copper, how lively, trend a day, usually
+-- listed, our own picture (likewise)
+for _, r in ipairs({
+	-- weapons
+	{ 871, "Flurry Axe", 2, 0, 13, 9200000, 1, .003, 3, "arcanite" }, { 810, "Hammer of the Northern Wind", 2, 4, 13, 6100000, 1, .001, 2, "arcanite" }, { 868, "Ardent Custodian", 2, 4, 13, 3400000, 1, .002, 4, "arcanite" },
+	{ 1728, "Teebu's Blazing Longsword", 2, 7, 13, 21000000, 1.1, .004, 1, "arcanite" }, { 2244, "Krol Blade", 2, 7, 13, 7800000, 1, -.001, 4, "arcanite" }, { 1482, "Shadowfang", 2, 7, 13, 1900000, 1.1, .003, 5, "arcanite" },
+	{ 2164, "Gut Ripper", 2, 15, 13, 1300000, 1, .001, 6, "arcanite" }, { 1935, "Assassin's Blade", 2, 15, 13, 980000, 1.1, -.002, 5, "arcanite" }, { 11288, "Greater Magic Wand", 2, 19, 26, 5200, .8, -.003, 88, "arcanite" },
+	{ 12784, "Arcanite Reaper", 2, 1, 17, 6900000, .8, .002, 9, "arcanite" }, { 2291, "Kang the Decapitator", 2, 1, 17, 5200000, 1, .001, 3, "arcanite" }, { 1263, "Brain Hacker", 2, 1, 17, 8800000, 1, .002, 2, "arcanite" },
+	{ 1721, "Viking Warhammer", 2, 5, 17, 740000, 1, -.001, 6, "arcanite" }, { 12790, "Arcanite Champion", 2, 8, 17, 5600000, .8, -.001, 7, "arcanite" }, { 647, "Destiny", 2, 8, 17, 7300000, 1, .002, 3, "arcanite" },
+	{ 873, "Staff of Jordan", 2, 10, 17, 11500000, 1.1, .003, 2, "arcanite" }, { 2825, "Bow of Searing Arrows", 2, 2, 15, 2700000, 1, .001, 4, "arcanite" }, { 2099, "Dwarven Hand Cannon", 2, 3, 26, 3900000, 1, .002, 3, "arcanite" },
+	-- armor
+	{ 12640, "Lionheart Helm", 4, 4, 1, 12500000, .8, .003, 5, "thorium" }, { 14551, "Edgemaster's Handguards", 4, 3, 10, 24000000, 1.1, .004, 1, "thorium" }, { 15063, "Devilsaur Gauntlets", 4, 2, 10, 860000, .8, .001, 21, "cloth" }, { 15062, "Devilsaur Leggings", 4, 2, 7, 1240000, .8, .002, 18, "cloth" },
+	{ 14152, "Robe of the Archmage", 4, 1, 20, 4900000, .9, .001, 6, "moon" }, { 14153, "Robe of the Void", 4, 1, 20, 4600000, .9, -.001, 5, "moon" }, { 14154, "Truefaith Vestments", 4, 1, 20, 4700000, .9, .002, 6, "moon" },
+	{ 1168, "Skullflame Shield", 4, 6, 14, 8300000, 1, .003, 2, "thorium" }, { 1204, "The Green Tower", 4, 6, 14, 3100000, 1, .001, 3, "thorium" }, { 942, "Freezing Band", 4, 0, 11, 6600000, 1.1, .003, 2, "moon" }, { 1980, "Underworld Band", 4, 0, 11, 2300000, 1, .001, 4, "moon" }, { 1443, "Jeweled Amulet of Cainwyn", 4, 0, 2, 5800000, 1, .002, 3, "moon" }, { 19288, "Darkmoon Card: Blue Dragon", 4, 0, 12, 9400000, 1, -.002, 4, "moon" },
+	-- containers
+	{ 14155, "Mooncloth Bag", 1, 0, 18, 620000, .7, .001, 31, "cloth" }, { 14046, "Runecloth Bag", 1, 0, 18, 78000, .6, -.001, 143, "cloth" }, { 4500, "Traveler's Backpack", 1, 0, 18, 410000, .8, .001, 12, "cloth" }, { 14156, "Bottomless Bag", 1, 0, 18, 3300000, .8, .002, 4, "cloth" },
+	-- consumables
+	{ 13444, "Major Mana Potion", 0, 1, 0, 28500, .7, .003, 430, "mana" }, { 13446, "Major Healing Potion", 0, 1, 0, 17600, .7, .001, 520, "heal" }, { 929, "Healing Potion", 0, 1, 0, 1400, .8, -.001, 610, "heal" },
+	{ 13452, "Elixir of the Mongoose", 0, 2, 0, 39000, .75, .003, 340, "leaf" }, { 13510, "Flask of the Titans", 0, 3, 0, 1180000, .8, .002, 18, "heal" }, { 10310, "Scroll of Strength IV", 0, 4, 0, 6200, .9, .001, 75, "cloth" },
+	{ 13931, "Nightfin Soup", 0, 5, 0, 4800, .8, .002, 390, "heal" }, { 18254, "Runn Tum Tuber Surprise", 0, 5, 0, 7100, .8, .001, 260, "heal" }, { 14530, "Heavy Runecloth Bandage", 0, 7, 0, 2300, .7, -.002, 880, "cloth" },
+	{ 12404, "Dense Sharpening Stone", 0, 6, 0, 3100, .7, .001, 310, "thorium" }, { 18262, "Elemental Sharpening Stone", 0, 6, 0, 71000, .9, .002, 60, "fire" }, { 10646, "Goblin Sapper Charge", 0, 0, 0, 19800, .8, .002, 210, "fire" },
+	-- trade goods
+	{ 13468, "Black Lotus", 7, 9, 0, 1420000, 1.25, .004, 22, "lotus" }, { 13463, "Dreamfoil", 7, 9, 0, 11800, .8, -.002, 940, "leaf" }, { 13465, "Mountain Silversage", 7, 9, 0, 16400, .8, .003, 610, "sage" }, { 8838, "Sungrass", 7, 9, 0, 5200, .8, .001, 720, "leaf" },
+	{ 3821, "Goldthorn", 7, 9, 0, 3900, .8, .002, 480, "leaf" }, { 3356, "Kingsblood", 7, 9, 0, 1700, .8, -.001, 650, "lotus" }, { 2447, "Peacebloom", 7, 9, 0, 310, .9, -.003, 1500, "sage" },
+	{ 12360, "Arcanite Bar", 7, 7, 0, 486000, .7, .002, 74, "arcanite" }, { 12363, "Arcane Crystal", 7, 7, 0, 431000, .75, .002, 58, "crystal" }, { 12359, "Thorium Bar", 7, 7, 0, 7900, .75, -.001, 1310, "thorium" }, { 10620, "Thorium Ore", 7, 7, 0, 6800, .75, .001, 1640, "thorium" },
+	{ 3860, "Mithril Bar", 7, 7, 0, 4300, .75, .001, 980, "arcanite" }, { 3575, "Iron Bar", 7, 7, 0, 2100, .75, .001, 870, "thorium" }, { 2840, "Copper Bar", 7, 7, 0, 420, .8, -.002, 1900, "thorium" },
+	{ 14342, "Mooncloth", 7, 5, 0, 158000, .8, .001, 96, "moon" }, { 14047, "Runecloth", 7, 5, 0, 1150, .7, -.003, 5200, "cloth" }, { 4338, "Mageweave Cloth", 7, 5, 0, 980, .7, -.002, 3900, "cloth" }, { 4306, "Silk Cloth", 7, 5, 0, 640, .7, -.001, 4400, "cloth" }, { 2592, "Wool Cloth", 7, 5, 0, 520, .75, .001, 2700, "cloth" }, { 2589, "Linen Cloth", 7, 5, 0, 190, .8, -.002, 5100, "cloth" },
+	{ 8170, "Rugged Leather", 7, 6, 0, 1900, .7, -.001, 2100, "cloth" }, { 4304, "Thick Leather", 7, 6, 0, 1300, .7, .001, 1800, "cloth" }, { 2318, "Light Leather", 7, 6, 0, 260, .8, -.001, 2500, "cloth" },
+	{ 7078, "Essence of Fire", 7, 10, 0, 214000, 1.1, .003, 44, "fire" }, { 7080, "Essence of Water", 7, 10, 0, 168000, 1, .002, 51, "mana" }, { 7076, "Essence of Earth", 7, 10, 0, 121000, .9, -.001, 63, "thorium" }, { 12803, "Living Essence", 7, 10, 0, 93000, .9, .001, 70, "leaf" },
+	{ 14344, "Large Brilliant Shard", 7, 12, 0, 62000, .85, -.002, 260, "shard" }, { 16203, "Greater Eternal Essence", 7, 12, 0, 88000, .85, .001, 190, "crystal" }, { 16204, "Illusion Dust", 7, 12, 0, 14500, .8, -.002, 840, "shard" }, { 10940, "Strange Dust", 7, 12, 0, 900, .85, -.003, 1700, "shard" },
+	{ 12811, "Righteous Orb", 7, 11, 0, 192000, .9, .002, 47, "crystal" }, { 13422, "Stonescale Eel", 7, 8, 0, 9600, .9, .002, 310, "mana" },
+	-- projectiles, recipes, the rest
+	{ 3030, "Razor Arrow", 6, 2, 24, 60, .7, .001, 940, "leaf" }, { 15997, "Thorium Shells", 6, 3, 24, 240, .7, .001, 520, "thorium" },
+	{ 16252, "Formula: Enchant Weapon - Crusader", 9, 8, 0, 6400000, 1, .002, 4, "cloth" }, { 13519, "Recipe: Flask of the Titans", 9, 6, 0, 8900000, 1, .001, 2, "cloth" }, { 14513, "Pattern: Robe of the Archmage", 9, 2, 0, 2900000, 1, -.002, 5, "cloth" }, { 12717, "Plans: Lionheart Helm", 9, 4, 0, 9700000, 1, .003, 2, "cloth" },
+	{ 2725, "Green Hills of Stranglethorn - Page 1", 12, 0, 0, 2600, 1, .001, 34, "cloth" },
+	{ 8494, "Parrot Cage (Hyacinth Macaw)", 15, 2, 0, 18800000, 1.1, .004, 1, "leaf" }, { 8499, "Tiny Crimson Whelpling", 15, 2, 0, 7600000, 1, .002, 2, "fire" },
 }) do
-	local it = { n = i, id = r[1], name = r[2], kind = r[3], what = r.what or r[3], base = r[4], lively = r[5], trend = r[6], many = r[7], pic = DIR .. r.pic }
-	M.items[i], M.byID[it.id] = it, it
+	local it = { id = r[1], name = r[2], class = r[3], sub = r[4], slot = r[5], base = r[6], lively = r[7], trend = r[8], many = r[9], pic = DIR .. r[10] }
+	M.items[#M.items + 1], M.byID[it.id] = it, it
+	it.n = #M.items
 end
 
--- what the game knows about an item. A name can come late, so it is asked again each time.
+-- what the game knows about an item
 local function ask(name, ...)
 	local C = rawget(_G, "C_Item")
 	local fn = C and C[name]
 	if not fn then return end
-	local ok, v = pcall(fn, ...)
-	if ok and not (issecretvalue and issecretvalue(v)) then return v end
+	local out = { pcall(fn, ...) }
+	if out[1] and not (issecretvalue and issecretvalue(out[2])) then return unpack(out, 2) end
+end
+-- once, before the first screen: the game's own class of each item, and only items this game has
+function M.Learn()
+	if M.learnt then return end
+	M.learnt = true
+	local C = rawget(_G, "C_Item")
+	if not (C and C.GetItemInfoInstant) then return end
+	for i = #M.items, 1, -1 do
+		local it = M.items[i]
+		local id, _, _, _, icon, class, sub = ask("GetItemInfoInstant", it.id)
+		if id and class then
+			it.icon, it.class, it.sub = icon, class, sub
+			it.slot = tonumber((ask("GetItemInventoryTypeByID", it.id))) or it.slot
+			ask("RequestLoadItemDataByID", it.id) -- its name in the player's language
+		else
+			table.remove(M.items, i)
+			M.byID[it.id] = nil
+		end
+	end
 end
 function M.Name(it) local n = ask("GetItemNameByID", it.id) return type(n) == "string" and n ~= "" and n or it.name end
-function M.Icon(it) local n = ask("GetItemIconByID", it.id) if n then return n, true end return it.pic, false end
-function M.Own(it) return tonumber((ask("GetItemCount", it.id, true))) or 0 end -- bags and bank
+function M.Icon(it) if it.icon then return it.icon, true end return it.pic, false end
 
 local function hash(a, b) local v = math.sin(a * 127.1 + b * 311.7) * 43758.5453 return v - math.floor(v) end
 local function noise(seed, x)
@@ -94,8 +112,23 @@ function M.Series(price, hours, n)
 	for i = 1, n do out[i] = price(hours * (n - i) / (n - 1)) end
 	return out
 end
--- what the player has, or without any of it one of each watched item. count: { item = how many }
-function M.Worth(count) return function(h) local v = 0 for it, n in pairs(count) do v = v + n * M.Price(it, h) end return v end end
+-- the items a test lets through, the biggest rise first. how: "up", "down", "price" or "name"
+function M.Sorted(hours, how, test)
+	local l = {}
+	for _, it in ipairs(M.items) do
+		if not test or test(it) then
+			local now = M.Price(it, 0)
+			l[#l + 1] = { it = it, now = now, move = now / M.Price(it, hours) - 1, name = M.Name(it) }
+		end
+	end
+	table.sort(l, function(a, b)
+		if how == "name" and a.name ~= b.name then return a.name < b.name end
+		if how == "price" and a.now ~= b.now then return a.now > b.now end
+		if a.move ~= b.move then if how == "down" then return a.move < b.move end return a.move > b.move end
+		return a.it.id < b.it.id
+	end)
+	return l
+end
 
 -- 1420000 -> "142g"   28550 -> "2g 85s"   short: "2.8g"
 function M.Money(c)
