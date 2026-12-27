@@ -46,7 +46,7 @@ with tempfile.TemporaryDirectory() as t:
     app = f"{t}/{NAME}.app"; os.makedirs(app + "/Contents/MacOS"); os.makedirs(app + "/Contents/Resources")
     main = app + "/Contents/MacOS/companion"
     open(main, "wb").write(fat((0x01000007, 3, build("darwin", "amd64", t + "/x")), (0x0100000C, 0, build("darwin", "arm64", t + "/a")))); os.chmod(main, 0o755)
-    b = io.BytesIO(); Image.open(os.path.join(HERE, "..", "Media", "icon.tga")).convert("RGBA").resize((512, 512), Image.LANCZOS).save(b, "ICNS"); open(app + "/Contents/Resources/icon.icns", "wb").write(b.getvalue())
+    b = io.BytesIO(); Image.open(os.path.join(HERE, "..", "icon.tga")).convert("RGBA").resize((512, 512), Image.LANCZOS).save(b, "ICNS"); open(app + "/Contents/Resources/icon.icns", "wb").write(b.getvalue())
     keys = {"CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "io.github.boyaloxer.wowmobile.companion", "CFBundleExecutable": "companion", "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION, "LSMinimumSystemVersion": "13.0"}
     open(app + "/Contents/Info.plist", "w").write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n'
