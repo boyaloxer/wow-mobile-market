@@ -1,6 +1,6 @@
 # WoW Mobile: Market
 
-**The auction house as a stocks app, on your phone in World of Warcraft: Forever.**
+**The auction house as a stocks app, for the [WoW Mobile](https://github.com/boyaloxer/wow-mobile) phone in World of Warcraft: Forever.**
 See what's rising, follow an item's price over time, and keep a watchlist.
 
 ![Top movers, an item's chart, the auction house's categories and the watchlist, on sample prices](docs/screens.png)
@@ -15,19 +15,26 @@ See what's rising, follow an item's price over time, and keep a watchlist.
 - **Watchlist and alerts:** star the items you follow, and get a notification when a price moves.
 - **Details:** point at an item for the game's own tooltip.
 
+## What you need
+
+| | What it is | Do you need it? |
+|---|---|---|
+| **[WoW Mobile](https://github.com/boyaloxer/wow-mobile)** | The phone this app runs on | **Yes.** Market doesn't load without it |
+| **Market** (this repository) | The app | **Yes** |
+| **[The companion](companion)** | A program for Windows and Mac (macOS 13 or newer) that brings in real prices | **For real prices, yes.** Without it you only see made-up samples |
+
 ## Install
 
-1. Install the **WoW Mobile** addon. Market is an app for its phone and doesn't run without it.
-2. Put this folder in `World of Warcraft/_forever_/Interface/AddOns` and name it `WoWMobile_Market`.
-3. Restart the game, type `/phone` and open Market.
+1. Install [WoW Mobile](https://github.com/boyaloxer/wow-mobile).
+2. Put this folder in `World of Warcraft/_forever_/Interface/AddOns`, next to `WoWMobile`, and name it `WoWMobile_Market`. The game
+   only finds it under exactly that name, so a folder called `wow-mobile-market-main` has to be renamed.
+3. Get the companion and open it. Pick your region, realm type and faction on the page that comes up.
+4. Restart the game, type `/phone` and open Market.
 
-It starts with made-up sample prices, and says so. For real ones you need the companion.
+## The companion
 
-## Real prices: the companion
-
-An addon can't go online. The companion is a small program for **Windows** and **Mac** (macOS 13 or newer) that gets your auction
-house's prices once an hour and writes them where Market can read them. You choose your region, realm type and faction.
-In the game, `/reload` brings in newer prices.
+An addon can't go online, so the companion does it: once an hour it gets your auction house's prices and writes them where Market can
+read them. Leave it running while you play. In the game, `/reload` brings in newer prices.
 
 Its code and how to build it are in [companion/](companion). The Mac version hasn't been tried on a real Mac yet.
 
@@ -43,7 +50,7 @@ share the `WoWMobile_MarketData` folder it makes.
 | `Categories.lua`, `Chart.lua` | The auction house's categories, and the charts |
 | `companion/` | The program that brings the prices, in Go |
 
-- `python3 tools/test.py` runs the app in the phone's simulated game. It needs the phone's repository, `wow-mobile`, beside this one.
+- `python3 tools/test.py` runs the app in the phone's simulated game. It needs the phone's repository, [wow-mobile](https://github.com/boyaloxer/wow-mobile), beside this one.
 - `go test ./...` in `companion` checks the companion. `python3 companion/package.py` makes its two downloads.
 
 ## License
