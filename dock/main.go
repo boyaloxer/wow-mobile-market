@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const version = "0.16"
+const version = "0.17"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -91,6 +91,7 @@ type app struct {
 	looked   time.Time
 	runID    string // another one after each start: an open page then loads itself again
 	logs     *logs
+	art      *gallery
 	seen     house // where the last character plays, as the game wrote it down
 }
 
@@ -383,6 +384,7 @@ func newApp(dir, base string) *app {
 	a.store = loadStore(a.storePath(), a.set.House.path())
 	a.counted()
 	a.logs = newLogs(a, wclHome)
+	a.art = newGallery(a, dir)
 	if canBoot {
 		a.set.Boot = startsWithComputer() // as it really is
 	}
@@ -399,6 +401,7 @@ type view struct {
 	Phone, Market                                                                            bool // are the two addons there
 	Off, Boot, CanBoot                                                                       bool
 	Logs                                                                                     logsView
+	Art                                                                                      artView
 	Newest, Last                                                                             int64
 	Folder                                                                                   bool // is the AddOns folder there
 	PhoneVersion                                                                             string
@@ -420,7 +423,7 @@ func (a *app) view() view {
 	a.Lock()
 	addons, on, off := a.set.AddOns, a.set.LogsOn, a.set.LogsOff
 	a.Unlock()
-	logs := a.logs.view(addons, on, off)
+	logs, pics := a.logs.view(addons, on, off), a.art.view(addons)
 	a.Lock()
 	defer a.Unlock()
 	v := view{Version: version, State: a.state, Why: a.why, Region: a.set.House.Region, Ruleset: a.set.House.Ruleset, Faction: a.set.House.Faction, AddOns: a.set.AddOns, WriteErr: a.writeErr,
@@ -428,6 +431,7 @@ func (a *app) view() view {
 	if a.set.House.valid() {
 		v.House = a.set.House.name()
 	}
+	v.Art = pics
 	v.Logs, v.Off, v.Boot, v.CanBoot = logs, a.set.Off, a.set.Boot, canBoot
 	v.Doing, v.Run, v.Made = a.doing, a.runID, a.set.Made
 	when := func(path ...string) int64 {
@@ -484,7 +488,8 @@ func (a *app) change(in map[string]any) error {
 		}
 		if v != a.set.AddOns {
 			a.set.AddOns, a.looked = v, time.Time{}
-			for _, x := range []string{"market", "logs"} {
+			go a.art.check()
+			for _, x := range []string{"market", "logs", "art"} {
 				a.j.add(x, "info", "The AddOns folder is now %s", v)
 			}
 			if !a.busy && len(a.store.Items) > 0 {
@@ -497,7 +502,7 @@ func (a *app) change(in map[string]any) error {
 	}
 	if v, ok := in["paused"].(bool); ok {
 		if a.set.Paused != v {
-			for _, x := range []string{"market", "logs"} {
+			for _, x := range []string{"market", "logs", "art"} {
 				a.j.add(x, "info", "%s", map[bool]string{true: "Paused: nothing goes online.", false: "Going on after the pause."}[v])
 			}
 		}
@@ -563,6 +568,7 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 		}
 		http.NotFound(w, r)
 	})
+	a.art.serve(m)
 	m.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {
 		v := a.view()
 		if born, err := strconv.ParseInt(r.URL.Query().Get("born"), 10, 64); err == nil && born < time.Now().UnixMilli()+60000 {
@@ -713,11 +719,12 @@ func main() {
 	rand.Read(k)
 	a := newApp(dir, home)
 	a.runID = fmt.Sprint(time.Now().UnixNano())
-	for _, x := range []string{"market", "logs"} {
+	for _, x := range []string{"market", "logs", "art"} {
 		a.j.add(x, "info", "Charging Dock %s started.", version)
 	}
 	go a.run()
 	go a.logs.run()
+	go a.art.check()
 	if len(os.Args) < 2 || os.Args[1] != "-quiet" { // (started with the computer: no window)
 		openBrowser("http://" + addr)
 	}

@@ -64,3 +64,9 @@ so Windows and macOS warn the first time; the read-me in each says what to click
 offer these somewhere else, such as GitHub's releases.
 
 Test: `go test ./...`
+
+## Custom Art
+
+Pictures are added on the **Custom Art** page: backgrounds, and frames for the phone. A frame's screen is the largest see-through hole in it; without one
+the player draws the place. The originals stay in `art` beside the settings. The game gets TGA files and a list in `WoWMobile_ArtData`, which the
+[Custom Art](https://github.com/boyaloxer/wow-mobile-custom-art) app reads. Nothing here goes online.

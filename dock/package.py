@@ -18,6 +18,8 @@ Logs: press Allow, then Add API key. It is a V2 client of your free Warcraft Log
    - Copy the client ID, the long code with dashes. The "V1" key in your profile is an older kind and doesn't work here.
 Start WoW again. From then on, /reload in the game brings in what is new.
 
+Custom Art: add pictures for behind your phone's screen, or a frame around it. Restart WoW to see new ones.
+
 You can close the window: the dock keeps running. Open it again to get the window back. "Quit" is in the settings.
 
 Prices by Umbral Market, https://umbralmarket.com/forever
