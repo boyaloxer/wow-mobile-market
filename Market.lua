@@ -1,7 +1,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .184, .471, .4 }, version = "0.11", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .184, .471, .4 }, version = "0.12", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -203,6 +203,31 @@ local function priceChart(scroll, height, get)
 	return box
 end
 
+-- for coming back to a page after a /reload: what was typed, and which category it was
+local function typed(_, body) return nil, body and body.input:GetText() or "" end
+local function typeAgain(body, text) if text ~= "" then body.input:SetText(text) end end
+local function stepsTo(b, list, steps) -- the names on the way to it
+	for _, x in ipairs(list or M.Tree()) do
+		local way = {}
+		for i, n in ipairs(steps or {}) do way[i] = n end
+		way[#way + 1] = x.name
+		if x == b then return way end
+		local found = stepsTo(b, x.kids or {}, way)
+		if found then return found end
+	end
+end
+local function follow(steps)
+	M.Learn()
+	local list, at = M.Tree(), nil
+	for _, n in ipairs(steps) do
+		at = nil
+		for _, x in ipairs(list) do if x.name == n then at = x break end end
+		if not at then return nil end
+		list = at.kids or {}
+	end
+	return at
+end
+
 -- under each page: where the prices are from. New ones are read when the game loads its files, so there is a button for that.
 local function foot(s)
 	local text = s:Paragraph(M.Note())
@@ -347,7 +372,7 @@ end, onShow = function(body) app.Refresh = function() if not body.chart.pointed 
 -- Watched items
 ---------------------------------------------------------------------------
 -- Typing in the field finds items to add; Edit puts a button in front of each to take it off.
-app:AddScreen("watch", { title = "Watchlist", build = function(body)
+app:AddScreen("watch", { title = "Watchlist", keep = typed, returned = typeAgain, build = function(body)
 	M.Learn()
 	room(body)
 	local text, editing = "", false
@@ -396,7 +421,7 @@ app:AddScreen("watch", { title = "Watchlist", build = function(body)
 end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 
 ---------------------------------------------------------------------------
-app:AddScreen("item", { title = "", build = function(body)
+app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it return it and it.id end, restore = function(id) M.Learn() return M.byID[id] end, build = function(body)
 	M.Learn()
 	room(body)
 	local s = UI.Scroll(body)
@@ -586,7 +611,7 @@ local function branchCard(s, depth)
 	return g
 end
 
-app:AddScreen("browse", { title = "Browse", build = function(body)
+app:AddScreen("browse", { title = "Browse", keep = typed, returned = typeAgain, build = function(body)
 	M.Learn()
 	room(body)
 	local text = ""
@@ -604,11 +629,12 @@ app:AddScreen("browse", { title = "Browse", build = function(body)
 		none:SetShown(want ~= "" and #found == 0)
 		list:Set(found, fresh)
 	end
-	UI.Input(body, { hint = "Search for an item", max = 40, onChange = function(t) text = t if body.Draw then body.Draw(true) end end }):SetPoint("TOP", body, "TOP", 0, -4)
+	body.input = UI.Input(body, { hint = "Search for an item", max = 40, clear = true, onChange = function(t) text = t if body.Draw then body.Draw(true) end end })
+	body.input:SetPoint("TOP", body, "TOP", 0, -4)
 end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 
 for depth = 1, 3 do
-	app:AddScreen("cat" .. depth, { title = "", build = function(body)
+	app:AddScreen("cat" .. depth, { title = "", keep = function(b, body) return stepsTo(b or body.node) end, restore = follow, build = function(body)
 		M.Learn()
 		room(body)
 		local s = UI.Scroll(body)
