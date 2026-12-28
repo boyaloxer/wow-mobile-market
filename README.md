@@ -1,6 +1,6 @@
 # WoW Mobile: Market
 
-**The auction house as a stocks app, for the [WoW Mobile](https://github.com/boyaloxer/wow-mobile) phone in World of Warcraft: Forever.**
+**The auction house as a stocks app. An app for [WoW Mobile](https://github.com/boyaloxer/wow-mobile), in World of Warcraft: Forever.**
 See what's rising, follow an item's price over time, and keep a watchlist.
 
 ![Top movers, and an item's price over a week](docs/market.jpg)
@@ -22,7 +22,7 @@ See what's rising, follow an item's price over time, and keep a watchlist.
 
 | | What it is | Do you need it? |
 |---|---|---|
-| **[WoW Mobile](https://github.com/boyaloxer/wow-mobile)** | The phone this app runs on | **Yes.** Market doesn't load without it |
+| **[WoW Mobile](https://github.com/boyaloxer/wow-mobile)** | The framework this app runs on | **Yes.** Market doesn't load without it |
 | **Market** (this repository) | The app | **Yes** |
 | **[The companion](companion)** | A program for Windows and Mac (macOS 13 or newer) that brings in real prices | **For real prices, yes.** Without it you only see made-up samples |
 
