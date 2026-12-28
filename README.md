@@ -3,9 +3,11 @@
 **The auction house as a stocks app, for the [WoW Mobile](https://github.com/boyaloxer/wow-mobile) phone in World of Warcraft: Forever.**
 See what's rising, follow an item's price over time, and keep a watchlist.
 
-![Top movers, an item's chart, the auction house's categories and the watchlist, on sample prices](docs/screens.png)
+![Top movers, and an item's price over a week](docs/market.jpg)
 
 ## What it does
+
+![The app's pages, on sample prices](docs/screens.png)
 
 - **Top movers:** the biggest price rises over a day, a week, a month or since launch. A noise filter hides odd listings and
   things that hardly sell.
