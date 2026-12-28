@@ -26,7 +26,7 @@ func newFake(t *testing.T, many int) *fake {
 	price := func(id int, ago float64) float64 { return math.Round(60000 * (1 + .3*math.Sin(ago/90+float64(id)))) }
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.hits = append(f.hits, r.URL.RequestURI())
-		if !strings.HasPrefix(r.UserAgent(), "WoWMobileCompanion/") {
+		if !strings.HasPrefix(r.UserAgent(), "WoWMobilePhoneCharger/") {
 			t.Error("doesn't name itself:", r.UserAgent())
 		}
 		if f.answer != nil && f.answer(w, r) {

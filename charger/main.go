@@ -1,5 +1,5 @@
-// The WoW Mobile companion: reads auction prices from Umbral Market once an hour and writes them where the Market app on the
-// phone can see them.
+// The WoW Mobile Phone Charger: an addon can't go online, so this brings WoW Mobile's apps what they need from there. So far that is
+// auction prices from Umbral Market, once an hour, written where the Market app on the phone can see them.
 package main
 
 import (
@@ -23,7 +23,7 @@ import (
 	"time"
 )
 
-const version = "0.5"
+const version = "0.6"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -229,10 +229,10 @@ func (a *app) step() time.Duration {
 		a.Unlock()
 		return time.Hour
 	}
-	if left := time.Until(time.Unix(a.set.Until, 0)); left > 0 { // also after the companion was closed and started again
+	if left := time.Until(time.Unix(a.set.Until, 0)); left > 0 { // also after the charger was closed and started again
 		a.state = "blocked"
 		if a.why == "" {
-			a.why = "Umbral Market asked the companion to wait"
+			a.why = "Umbral Market asked the charger to wait"
 		}
 		a.Unlock()
 		return left
@@ -520,7 +520,7 @@ func newer(a, b string) bool { // is version a newer than b
 
 var keyIn = regexp.MustCompile(`key="([0-9a-f]+)"`)
 
-// asks an older companion that is still running to quit, so opening a new version is all it takes to update
+// asks an older charger that is still running to quit, so opening a new version is all it takes to update
 func takeOver(at, mine string) bool {
 	c := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{}} // (never through a proxy)
 	read := func(path string) []byte {
@@ -570,7 +570,10 @@ func main() {
 		openBrowser("http://" + addr)
 		return
 	}
-	dir := filepath.Join(conf, "WoWMobileCompanion")
+	dir := filepath.Join(conf, "WoWMobilePhoneCharger")
+	if _, err := os.Stat(dir); os.IsNotExist(err) { // (it was called the companion before 0.6: its settings and prices come along)
+		os.Rename(filepath.Join(conf, "WoWMobileCompanion"), dir)
+	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		log.Fatal(err)
 	}

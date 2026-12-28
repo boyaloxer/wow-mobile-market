@@ -2,33 +2,53 @@
 import io, os, re, shutil, struct, subprocess, sys, tempfile, zipfile
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "dist")
-NAME = "WoW Mobile Companion"; VERSION = re.search(r'version = "(.+?)"', open(os.path.join(HERE, "main.go")).read())[1]
-ABOUT = """WoW Mobile Companion %s
+NAME = "WoW Mobile Phone Charger"; VERSION = re.search(r'version = "(.+?)"', open(os.path.join(HERE, "main.go")).read())[1]
+ABOUT = """WoW Mobile Phone Charger %s
 
-Keeps the prices in your phone's Market app up to date. You need the WoW Mobile and WoW Mobile Market addons.
+Keeps the apps on your WoW Mobile phone charged with what an addon can't get by itself. Right now that is the prices for
+the Market app. You need the WoW Mobile and WoW Mobile Market addons.
 
 %s
 A page opens in your browser. Check that it has the right AddOns folder.
-Then play once and log out: the companion sees which auction house is yours and gets its prices. (You can also pick it on the page.)
+Then play once and log out: the charger sees which auction house is yours and gets its prices. (You can also pick it on the page.)
 Start WoW again. From then on, /reload in the game brings in newer prices.
 
-You can close the page: the companion keeps running. Open it again to get the page back. "Quit" is at the bottom of the page.
+You can close the page: the charger keeps running. Open it again to get the page back. "Quit" is at the bottom of the page.
 It doesn't start by itself with your computer.
 
 Prices by Umbral Market, https://umbralmarket.com/forever
 """
-WIN = """1. Put "WoW Mobile Companion.exe" anywhere you like and open it.
+WIN = """1. Put "WoW Mobile Phone Charger.exe" anywhere you like and open it.
 2. The first time, Windows may say "Windows protected your PC", because the program isn't signed.
    Click "More info", then "Run anyway".
 """
 MAC = """Needs macOS 13 or newer.
 
-1. Drag "WoW Mobile Companion" to your Applications folder and open it.
+1. Drag "WoW Mobile Phone Charger" to your Applications folder and open it.
 2. The first time, your Mac will stop it, because the app isn't signed with Apple. Close that message, open
-   System Settings > Privacy & Security, scroll down and click "Open Anyway" next to the companion's name.
+   System Settings > Privacy & Security, scroll down and click "Open Anyway" next to the charger's name.
 """
 def build(system, arch, to, flags=""):
     subprocess.run(["go", "build", "-trimpath", "-ldflags", "-s -w " + flags, "-o", to, "."], cwd=HERE, check=True, env={**os.environ, "GOOS": system, "GOARCH": arch, "CGO_ENABLED": "0"}); return open(to, "rb").read()
+def resource(): # the icon and name Windows shows for the program; go build picks the .syso up by itself
+    if not shutil.which("x86_64-w64-mingw32-windres"): return print("no windres: keeping icon_windows_amd64.syso as it is")
+    with tempfile.TemporaryDirectory() as t:
+        Image.open(os.path.join(HERE, "icon.png")).save(t + "/icon.ico", sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+        v = VERSION.replace(".", ",") + ",0,0"
+        open(t + "/r.rc", "w").write(f'''1 ICON "{t}/icon.ico"
+1 VERSIONINFO
+FILEVERSION {v}
+PRODUCTVERSION {v}
+BEGIN
+BLOCK "StringFileInfo" BEGIN BLOCK "040904B0" BEGIN
+VALUE "FileDescription", "{NAME}"
+VALUE "ProductName", "{NAME}"
+VALUE "FileVersion", "{VERSION}"
+END END
+BLOCK "VarFileInfo" BEGIN VALUE "Translation", 0x409, 1200 END
+END
+''')
+        subprocess.run(["x86_64-w64-mingw32-windres", "--preprocessor=gcc", "--preprocessor-arg=-E", "--preprocessor-arg=-xc", "--preprocessor-arg=-DRC_INVOKED", t + "/r.rc", "-O", "coff", "-o", os.path.join(HERE, "icon_windows_amd64.syso")], check=True)
 def fat(*slices): # one Mac program for both kinds of Mac
     head, body, at = struct.pack(">II", 0xCAFEBABE, len(slices)), b"", 1 << 14
     for cpu, sub, b in slices:
@@ -40,19 +60,20 @@ def pack(file, items):
             i = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0)); i.create_system = 3; i.external_attr = (0o100000 | mode) << 16; i.compress_type = zipfile.ZIP_DEFLATED; z.writestr(i, data)
     print(file, os.path.getsize(os.path.join(OUT, file)) // 1024, "KB")
 
+resource()
 os.makedirs(OUT, exist_ok=True)
 with tempfile.TemporaryDirectory() as t:
     exe = build("windows", "amd64", t + "/w.exe", "-H windowsgui")
-    pack(f"WoW-Mobile-Companion-{VERSION}-Windows.zip", [(NAME + ".exe", exe, 0o755), ("Read me.txt", (ABOUT % (VERSION, WIN)).replace("\n", "\r\n"), 0o644)])
+    pack(f"WoW-Mobile-Phone-Charger-{VERSION}-Windows.zip", [(NAME + ".exe", exe, 0o755), ("Read me.txt", (ABOUT % (VERSION, WIN)).replace("\n", "\r\n"), 0o644)])
     app = f"{t}/{NAME}.app"; os.makedirs(app + "/Contents/MacOS"); os.makedirs(app + "/Contents/Resources")
-    main = app + "/Contents/MacOS/companion"
+    main = app + "/Contents/MacOS/charger"
     open(main, "wb").write(fat((0x01000007, 3, build("darwin", "amd64", t + "/x")), (0x0100000C, 0, build("darwin", "arm64", t + "/a")))); os.chmod(main, 0o755)
-    b = io.BytesIO(); Image.open(os.path.join(HERE, "..", "icon.tga")).convert("RGBA").resize((512, 512), Image.LANCZOS).save(b, "ICNS"); open(app + "/Contents/Resources/icon.icns", "wb").write(b.getvalue())
-    keys = {"CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "io.github.boyaloxer.wowmobile.companion", "CFBundleExecutable": "companion", "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL",
+    b = io.BytesIO(); Image.open(os.path.join(HERE, "icon.png")).convert("RGBA").resize((512, 512), Image.LANCZOS).save(b, "ICNS"); open(app + "/Contents/Resources/icon.icns", "wb").write(b.getvalue())
+    keys = {"CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "io.github.boyaloxer.wowmobile.charger", "CFBundleExecutable": "charger", "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION, "LSMinimumSystemVersion": "13.0"}
     open(app + "/Contents/Info.plist", "w").write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n'
         + "".join(f"<key>{k}</key><string>{v}</string>\n" for k, v in keys.items()) + "<key>LSUIElement</key><true/>\n</dict></plist>\n")
     if shutil.which("rcodesign"): subprocess.run(["rcodesign", "sign", app], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else: print("no rcodesign: the Mac app is not signed at all, and newer Macs may call it damaged")
     files = [os.path.join(d, f) for d, _, fs in os.walk(app) for f in fs]
-    pack(f"WoW-Mobile-Companion-{VERSION}-Mac.zip", [(os.path.relpath(f, t), open(f, "rb").read(), 0o755 if f == main else 0o644) for f in sorted(files)] + [("Read me.txt", ABOUT % (VERSION, MAC), 0o644)])
+    pack(f"WoW-Mobile-Phone-Charger-{VERSION}-Mac.zip", [(os.path.relpath(f, t), open(f, "rb").read(), 0o755 if f == main else 0o644) for f in sorted(files)] + [("Read me.txt", ABOUT % (VERSION, MAC), 0o644)])

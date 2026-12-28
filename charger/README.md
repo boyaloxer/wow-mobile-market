@@ -1,12 +1,12 @@
-# WoW Mobile companion
+# WoW Mobile Phone Charger
 
-A small program for Windows and Mac (macOS 13 or newer) that keeps the prices in the phone's **Market** app up to date. An addon can't go online, so this
-gets the prices and writes them to a file the game loads.
+A small program for Windows and Mac (macOS 13 or newer) that keeps the apps on your WoW Mobile phone charged. An addon can't go online,
+so this gets what an app needs and writes it to a file the game loads. So far it serves one app, **Market**, with auction prices.
 
 **Data by [Umbral Market](https://umbralmarket.com/forever)**, from its free [price API](https://umbralmarket.com/forever/developers).
 Its terms, as kept here: one request per auction house an hour, whole houses instead of single items, a User-Agent that names
-the tool, a visible credit wherever prices show (in the Market app and on the companion's page), and the data isn't sold or
-published again: every companion gets its own, so never ship a `Data.lua`.
+the tool, a visible credit wherever prices show (in the Market app and on the charger's page), and the data isn't sold or
+published again: every charger gets its own, so never ship a `Data.lua`.
 
 - Each hour: one small request, and the house's prices when there are new ones. Once a day: the daily history. Once a week: the
   recipes. For starred items the last week by the hour, once and again after a gap.
@@ -18,12 +18,12 @@ published again: every companion gets its own, so never ship a `Data.lua`.
 - Its page says where things stand: whose prices, when they came and when it looks next, and whether the game has them yet.
 - Opening a newer version closes an older one that is still running.
 - Its own page (http://127.0.0.1:47616) can only be reached from this computer. Settings are in
-  `%AppData%\WoWMobileCompanion`, on a Mac `~/Library/Application Support/WoWMobileCompanion`.
+  `%AppData%\WoWMobilePhoneCharger`, on a Mac `~/Library/Application Support/WoWMobilePhoneCharger`.
 
 WoW reads newer prices after `/reload`. Items with random suffixes ("of the Bear") are left out.
 
 Both downloads: `python3 package.py` puts them in `dist`. It needs Go and Pillow, and
-[rcodesign](https://github.com/indygreg/apple-platform-rs/releases) for the Mac app. Neither one is signed by a known publisher,
+[rcodesign](https://github.com/indygreg/apple-platform-rs/releases) for the Mac app; with MinGW's `windres` it also renews the icon and version in the Windows program. Neither one is signed by a known publisher,
 so Windows and macOS warn the first time; the read-me in each says what to click. CurseForge takes no programs in addon files:
 offer these somewhere else, such as GitHub's releases.
 

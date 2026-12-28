@@ -1,4 +1,4 @@
--- Live: real prices, from the file the companion writes (the addon WoWMobile_MarketData, loaded when the Market app is opened).
+-- Live: real prices, from the file the charger writes (the addon WoWMobile_MarketData, loaded when the Market app is opened).
 -- When it is there it takes the place of the sample prices in Prices.lua. What isn't known stays unknown: no price is made up.
 local _, M = ...
 local DATA = "WoWMobile_MarketData"
@@ -201,7 +201,7 @@ function M.LoadLive()
 	M.RANGES = { { "1D", 24, "today" }, { "1W", 168, "this week" }, { "1M", 720, "this month" }, { "All", math.max(744, days[1] and (at - days[1]) / 3600 or 0), "since " .. M.DayName(days[1] and math.floor((time() - days[1]) / 86400) or 31) } }
 	function M.Note()
 		local s = "Data by Umbral Market (umbralmarket.com/forever), " .. M.house .. ", " .. M.Ago(at) .. "."
-		if time() - at > 4 * 3600 then s = s .. " If prices stay this old, check that the companion is running." end
+		if time() - at > 4 * 3600 then s = s .. " If prices stay this old, check that the charger is running." end
 		return s
 	end
 	return true

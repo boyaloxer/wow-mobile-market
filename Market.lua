@@ -1,7 +1,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.7", author = "WoW Mobile", start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.8", author = "WoW Mobile", start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -192,7 +192,7 @@ local function warn(s)
 	UI.Box(box, 14, "surface")
 	local head = UI.Text(box, "Not your auction house", { size = 13, weight = "bold", color = "warn", width = W - 28 })
 	head:SetPoint("TOPLEFT", box, "TOPLEFT", 14, -12)
-	local text = UI.Text(box, ("These prices are for %s. You play on %s. Type /reload, wait a few minutes for the companion, then /reload again."):format(M.house, M.mine), { size = 12, color = "sub", width = W - 28, lines = 5 })
+	local text = UI.Text(box, ("These prices are for %s. You play on %s. Type /reload, wait a few minutes for the charger, then /reload again."):format(M.house, M.mine), { size = 12, color = "sub", width = W - 28, lines = 5 })
 	text:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -5)
 	box:SetSize(W, text:GetStringHeight() + 48)
 	room:SetSize(W, box:GetHeight() + 12)

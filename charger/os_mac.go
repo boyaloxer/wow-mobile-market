@@ -24,7 +24,7 @@ func wowPlaces() []string {
 func openBrowser(u string) { exec.Command("/usr/bin/open", u).Start() }
 
 // Finder doesn't start an app that is still running, so a second double-click would do nothing. The app therefore starts the
-// companion as a program of its own and is done: every double-click brings up the page. True: this was the app.
+// charger as a program of its own and is done: every double-click brings up the page. True: this was the app.
 func standAlone() bool {
 	if len(os.Args) > 1 && os.Args[1] == "-stay" {
 		return false
