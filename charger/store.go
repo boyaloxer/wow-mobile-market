@@ -394,7 +394,7 @@ func (s *store) export(addons string, h house) error {
 		return err
 	}
 	// LoadOnDemand: the game reads the file only when the Market app is opened
-	toc := "## Interface: 16001\n## Title: WoW Mobile: Market prices\n## Notes: Data by Umbral Market (umbralmarket.com/forever), written by the WoW Mobile Phone Charger.\n## X-Website: https://umbralmarket.com/forever\n## Version: " + version + "\n## LoadOnDemand: 1\n\nData.lua\n"
+	toc := "## Interface: 16001\n## Title: WoW Mobile: Market prices\n## Notes: Data by Umbral Market (umbralmarket.com/forever), written by the WoW Mobile Phone Charger.\n## X-Website: https://umbralmarket.com/forever\n## Version: " + version + "\n## IconTexture: Interface\\AddOns\\WoWMobile_Market\\icon\n## LoadOnDemand: 1\n\nData.lua\n"
 	if old, _ := os.ReadFile(filepath.Join(dir, dataAddon+".toc")); string(old) != toc {
 		if err := writeFile(filepath.Join(dir, dataAddon+".toc"), []byte(toc)); err != nil {
 			return err

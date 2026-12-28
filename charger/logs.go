@@ -980,7 +980,7 @@ func writeAddon(addons, name, title, about string, data []byte) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	toc := "## Interface: 16001\n## Title: WoW Mobile: " + title + "\n## Notes: " + about + "\n## Version: " + version + "\n## LoadOnDemand: 1\n\nData.lua\n"
+	toc := "## Interface: 16001\n## Title: WoW Mobile: " + title + "\n## Notes: " + about + "\n## Version: " + version + "\n## IconTexture: Interface\\AddOns\\WoWMobile_Logs\\icon\n## LoadOnDemand: 1\n\nData.lua\n"
 	if old, _ := os.ReadFile(filepath.Join(dir, name+".toc")); string(old) != toc {
 		if err := writeFile(filepath.Join(dir, name+".toc"), []byte(toc)); err != nil {
 			return err

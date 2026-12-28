@@ -1,8 +1,10 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -233,6 +235,15 @@ func logsAt(t *testing.T, f *fakeWcl) (*app, *logs, func(asks, name string)) {
 	sv := filepath.Join(root, "WTF", "Account", "ME", "SavedVariables")
 	os.MkdirAll(addons, 0o755)
 	os.MkdirAll(sv, 0o755)
+	for n, toc := range map[string]string{"WoWMobile": "## Title: WoW Mobile\n## Version: 3", "WoWMobile_Logs": "## Title: WoW Mobile: Logs\n## Version: 0.7\n## Dependencies: WoWMobile\n## IconTexture: Interface\\AddOns\\WoWMobile_Logs\\icon", "Somebodys": "\ufeff## Title: |cffff0000Fish|r Finder\r\n## RequiredDeps: Other, WoWMobile\r\n", "Else": "## Title: Not for the phone\n## OptionalDeps: WoWMobile", "_old_WoWMobile": "## Dependencies: WoWMobile"} {
+		os.MkdirAll(filepath.Join(addons, n), 0o755)
+		os.WriteFile(filepath.Join(addons, n, n+".toc"), []byte(toc), 0o644)
+	}
+	pic := append([]byte{0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1, 0, 32, 0x28}, 10, 20, 200, 255, 0, 0, 0, 0)
+	if p := os.Getenv("WCL_ICON"); p != "" {
+		pic, _ = os.ReadFile(p)
+	}
+	os.WriteFile(filepath.Join(addons, "WoWMobile_Logs", "icon.tga"), pic, 0o644)
 	for i, n := range []string{"Old-Alt", "Ana-Bell"} {
 		d := filepath.Join(root, "WTF", "Account", "ME", "91", n)
 		os.MkdirAll(d, 0o755)
@@ -416,5 +427,28 @@ func TestReadLua(t *testing.T) {
 	}
 	for _, s := range []string{"WoWMobileDB = {", "WoWMobileDB = { [", "WoWMobileDB = \"", "WoWMobileDB", "WoWMobileDB = { [\"a\"", "WoWMobileDB = ]]"} {
 		readLua(s, "WoWMobileDB")
+	}
+}
+
+func TestExtensions(t *testing.T) {
+	a, _, _ := logsAt(t, newFakeWcl(t))
+	phone, apps := extensions(a.set.AddOns)
+	if phone != "3" || len(apps) != 2 || apps[0].Name != "Fish Finder" || apps[1].Name != "Logs" || !apps[1].Icon || apps[0].Icon {
+		t.Fatal(phone, apps)
+	}
+	b, _ := os.ReadFile(apps[1].icon)
+	p, err := tgaToPng(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := png.Decode(bytes.NewReader(p))
+	if r, g, _, _ := img.At(0, 0).RGBA(); err != nil || r>>8 != 200 || g>>8 != 20 {
+		t.Error("wrong colors", r>>8, g>>8, err)
+	}
+	for i := range b {
+		tgaToPng(b[:i])
+	}
+	if _, apps := extensions(filepath.Join(a.set.AddOns, "nowhere")); apps != nil {
+		t.Error("apps out of nothing")
 	}
 }

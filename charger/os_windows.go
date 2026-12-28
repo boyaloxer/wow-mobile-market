@@ -24,6 +24,12 @@ func openBrowser(u string) {
 
 const canBoot = true
 
+func startsWithComputer() bool {
+	c := exec.Command("reg", "query", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", "WoW Mobile Phone Charger")
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return c.Run() == nil
+}
+
 func startWithComputer(on bool) error { // Windows' own list for this user
 	const list, name = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "WoW Mobile Phone Charger"
 	exe, err := os.Executable()

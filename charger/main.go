@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const version = "0.14"
+const version = "0.15"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -86,6 +86,9 @@ type app struct {
 	writeErr string
 	wake     chan struct{}
 	newest   int64  // the window that was opened last
+	phone    string // what is in the AddOns folder, looked up every few seconds
+	apps     []extension
+	looked   time.Time
 	runID    string // another one after each start: an open page then loads itself again
 	logs     *logs
 	seen     house // where the last character plays, as the game wrote it down
@@ -380,6 +383,9 @@ func newApp(dir, base string) *app {
 	a.store = loadStore(a.storePath(), a.set.House.path())
 	a.counted()
 	a.logs = newLogs(a, wclHome)
+	if canBoot {
+		a.set.Boot = startsWithComputer() // as it really is
+	}
 	return a
 }
 
@@ -394,6 +400,9 @@ type view struct {
 	Off, Boot, CanBoot                                                                       bool
 	Logs                                                                                     logsView
 	Newest, Last                                                                             int64
+	Folder                                                                                   bool // is the AddOns folder there
+	PhoneVersion                                                                             string
+	Apps                                                                                     []extension
 	Wrote, Saved, Made                                                                       int64 // when the prices were written, when the game last saved (logout or /reload), when their addon was made
 }
 
@@ -429,6 +438,13 @@ func (a *app) view() view {
 	}
 	v.Phone, v.Market = when(a.set.AddOns, "WoWMobile", "WoWMobile.toc") > 0, when(a.set.AddOns, "WoWMobile_Market", "WoWMobile_Market.toc") > 0
 	v.Wrote = when(a.set.AddOns, dataAddon, "Data.lua")
+	st, err := os.Stat(a.set.AddOns)
+	v.Folder = err == nil && st.IsDir()
+	if time.Since(a.looked) > 5*time.Second {
+		a.phone, a.apps = extensions(a.set.AddOns)
+		a.looked = time.Now()
+	}
+	v.PhoneVersion, v.Apps = a.phone, a.apps
 	for _, f := range phoneData(a.set.AddOns) {
 		v.Saved = max(v.Saved, when(f))
 	}
@@ -467,7 +483,7 @@ func (a *app) change(in map[string]any) error {
 			return errors.New("that isn't an AddOns folder")
 		}
 		if v != a.set.AddOns {
-			a.set.AddOns = v
+			a.set.AddOns, a.looked = v, time.Time{}
 			for _, x := range []string{"market", "logs"} {
 				a.j.add(x, "info", "The AddOns folder is now %s", v)
 			}
@@ -515,6 +531,25 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 	m.HandleFunc("GET /art/{name}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFileFS(w, r, art, "art/"+r.PathValue("name"))
+	})
+	m.HandleFunc("GET /icon/{folder}", func(w http.ResponseWriter, r *http.Request) { // of an app somebody made
+		a.Lock()
+		path := ""
+		for _, e := range a.apps {
+			if e.Folder == r.PathValue("folder") {
+				path = e.icon
+			}
+		}
+		a.Unlock()
+		if b, err := os.ReadFile(path); path != "" && err == nil {
+			if b, err = tgaToPng(b); err == nil {
+				w.Header().Set("Content-Type", "image/png")
+				w.Header().Set("Cache-Control", "no-cache")
+				w.Write(b)
+				return
+			}
+		}
+		http.NotFound(w, r)
 	})
 	m.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {
 		v := a.view()
