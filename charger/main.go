@@ -18,12 +18,13 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 )
 
-const version = "0.9"
+const version = "0.10"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -83,6 +84,7 @@ type app struct {
 
 	writeErr string
 	wake     chan struct{}
+	newest   int64  // the window that was opened last
 	runID    string // another one after each start: an open page then loads itself again
 	logs     *logs
 	seen     house // where the last character plays, as the game wrote it down
@@ -394,6 +396,7 @@ type view struct {
 	Phone, Market                                                                            bool // are the two addons there
 	Off, Boot, CanBoot                                                                       bool
 	Logs                                                                                     logsView
+	Newest                                                                                   int64
 	Wrote, Saved, Made                                                                       int64 // when the prices were written, when the game last saved (logout or /reload), when their addon was made
 }
 
@@ -505,7 +508,16 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 		w.Header().Set("Cache-Control", "max-age=3600")
 		http.ServeFileFS(w, r, art, "art/"+r.PathValue("name"))
 	})
-	m.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(a.view()) })
+	m.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {
+		v := a.view()
+		if born, err := strconv.ParseInt(r.URL.Query().Get("born"), 10, 64); err == nil && born < time.Now().UnixMilli()+60000 {
+			a.Lock()
+			a.newest = max(a.newest, born)
+			v.Newest = a.newest
+			a.Unlock()
+		}
+		json.NewEncoder(w).Encode(v)
+	})
 	m.HandleFunc("POST /set", func(w http.ResponseWriter, r *http.Request) {
 		in := map[string]any{}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&in); err != nil {

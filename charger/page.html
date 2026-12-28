@@ -36,6 +36,9 @@ main{flex:1;min-width:0;display:flex;flex-direction:column;background:#1a1a1e}
 <div class="title" id="title"></div><div class="all"><nav class="rail" id="rail" aria-label="Addons"></nav><div class="in"><div class="side" id="side"></div><main id="main"></main><aside class="mem" id="mem" aria-label="Parts"></aside></div></div><div id="over"></div><div id="dlg"></div>
 <script>
 const key="{{KEY}}",S={app:"market",page:"status",set:""},$=i=>document.getElementById(i)
+// One window is enough: when a newer one opens, this one closes. Loading again, as after an update, doesn't make a window newer.
+let born=1;try{const again=(performance.getEntriesByType("navigation")[0]||{}).type=="reload";born=+sessionStorage.born||(again?1:Date.now());sessionStorage.born=born}catch{}
+function newest(){born=Date.now();try{sessionStorage.born=born}catch{}gone="";draw(true);look()}
 let v,run,gone="",drawn={}
 // h("div.cls",{..},children): builds, never parses, so no text from outside can be more than text
 function h(t,o,...c){const[n,...k]=t.split("."),e=document.createElement(n);if(k.length)e.className=k.join(" ");for(const[a,x]of Object.entries(o||{})){if(x==null||x===false)continue;if(a=="on")e.onclick=x;else if(a=="style")e.style.cssText=x;else if(a in e&&a!="list")e[a]=x;else e.setAttribute(a,x)}for(const x of c.flat(9))if(x!=null&&x!==false)e.append(x);return e}
@@ -86,7 +89,7 @@ h("div.body",{},h("div",{},S.set=="general"?[h("h1",{},"General"),h("label",{htm
 :[h("h1",{},"API keys"),h("div.keyrow",{},img("logs",40),h("div",{},h("b",{},"Logs"),h("span.small",{},ok?"Saved on this computer":"Missing")),B(ok?"Change":"Add",ok?"":"main",keyDlg))])),
 h("button.x",{"aria-label":"Close settings",on:()=>{S.set="";draw(true)}},svg(CROSS,18,3)))]}
 function put(id,force,...c){c=c.flat(9).filter(x=>x);const k=c.map(e=>e.outerHTML||e).join("");if(!force&&drawn[id]===k)return;if(!force&&$(id).contains(document.activeElement)&&/SELECT|INPUT/.test(document.activeElement.tagName))return;drawn[id]=k;const f=document.activeElement&&$(id).contains(document.activeElement)&&[...$(id).querySelectorAll("button")].indexOf(document.activeElement);$(id).replaceChildren(...c);if(f>=0&&f!==false){const b=$(id).querySelectorAll("button")[f];if(b)b.focus()}}
-function draw(force){if(gone||!v){$("mem").replaceChildren();$("side").replaceChildren();$("rail").replaceChildren();$("over").replaceChildren();$("main").replaceChildren(h("div.rows",{},h("p",{style:"padding:40px 20px"},gone||"The charger isn't running. Open it again and this comes back by itself.")));return}
+function draw(force){if(gone||!v){drawn={};$("mem").replaceChildren();$("side").replaceChildren();$("rail").replaceChildren();$("over").replaceChildren();$("main").replaceChildren(h("div.rows",{},h("p",{style:"padding:40px 20px"},gone||"The charger isn't running. Open it again and this comes back by itself.")));return}
 const a=S.app,need={market:how("market")[2],logs:how("logs")[2]},A=["market","logs"]
 put("title",0,img(a,16),h("span",{},N[a]))
 put("rail",0,A.map(i=>h("button.srv"+(a==i?".on":"")+(off(i)?".off":""),{title:N[i],"aria-label":N[i]+(need[i]?", needs you":""),on:go(i)},img(i,40),need[i]&&h("span.badge",{},"1"))))
@@ -99,7 +102,7 @@ h("div.foot",{},h("div.voice",{},h("b",{style:"color:"+(v.Paused?Y:"#4fb869")},v
 const pt=(n,s,d,x)=>h("div.pt",{},h("span.av",{style:"--d:"+d},x,h("i")),h("div",{},h("b",{},n),h("div.small",{},s))),let1=(c,b)=>h("span.let",{style:"background:"+b},c),w=how(a)
 put("mem",0,h("div.cat",{},"Data source"),a=="market"?pt("Umbral Market",v.Off?"Off":v.Paused?"Paused":v.State&&v.State!="choose"?"Waiting":"Connected",w[0],let1("U","#8a4bd0")):pt("Warcraft Logs",w[2]?w[1]:l.Off?"Off":l.Until?"Waiting":"Connected",w[0],let1("W","#b5472c")),h("div.cat",{},"In your AddOns folder"),pt("WoW Mobile",v.Phone?"Installed":"Missing",v.Phone?G:R,img("home",32)),pt(N[a],(a=="market"?v.Market:l.Addon)?"Installed":"Missing",(a=="market"?v.Market:l.Addon)?G:R,img(a,32)),h("div.cat",{},"Game"),pt("World of Warcraft: Forever",v.Saved?"Last /reload "+day(v.Saved).replace("Today at ",""):"Not seen yet",v.Saved?G:X,let1("W","#2f6ea8")))}
 put("over",force,...settings())}
-async function look(){if(gone)return;let x;try{x=await(await fetch("/state")).json()}catch{const was=v;v=null;if(was!==null)draw(true);return}
-if(run&&run!==x.Run)return location.reload();run=x.Run;const was=v;v=x;if(!was&&how("logs")[2]&&!how("market")[2])S.app="logs";draw(!was)}
+async function look(){if(gone)return;let x;try{x=await(await fetch("/state?born="+born)).json()}catch{const was=v;v=null;if(was!==null)draw(true);return}
+if(run&&run!==x.Run)return location.reload();run=x.Run;const was=v;v=x;if(x.Newest>born){gone="The charger is open in another window.";window.close();draw(true);$("main").firstChild.append(h("div",{style:"padding:0 20px"},B("Use this one","main",newest)));return}if(!was&&how("logs")[2]&&!how("market")[2])S.app="logs";draw(!was)}
 look();setInterval(look,1500)
 </script></body></html>
