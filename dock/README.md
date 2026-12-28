@@ -70,3 +70,5 @@ Test: `go test ./...`
 Pictures are added on the **Custom Art** page: backgrounds, and frames for the phone. A frame's screen is the largest see-through hole in it; without one
 the player draws the place. The originals stay in `art` beside the settings. The game gets TGA files and a list in `WoWMobile_ArtData`, which the
 [Custom Art](https://github.com/boyaloxer/wow-mobile-custom-art) app reads. Nothing here goes online.
+
+Fonts (`.ttf`) are measured against Inter, the font the phone is laid out for (`fonts.go`): how large they may be drawn, and where their lines lie.

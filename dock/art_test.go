@@ -148,3 +148,63 @@ func TestArt(t *testing.T) {
 		t.Fatal("without the game's folder it is kept, and says so", err)
 	}
 }
+
+func TestFonts(t *testing.T) {
+	at := os.Getenv("FONTS") // a folder with .ttf files; the phone's own by default
+	if at == "" {
+		at = "../../wow-mobile/Media/fonts"
+	}
+	regular, err := os.ReadFile(filepath.Join(at, "Inter-Regular.ttf"))
+	if err != nil {
+		t.Skip("no fonts here")
+	}
+	bold, _ := os.ReadFile(filepath.Join(at, "Inter-Bold.ttf"))
+	a := newApp(t.TempDir(), "http://127.0.0.1:1")
+	a.set.AddOns = filepath.Join(t.TempDir(), "AddOns")
+	os.MkdirAll(a.set.AddOns, 0o755)
+	g, dir := a.art, filepath.Join(a.set.AddOns, artAddon)
+	p, err := g.add("font", "file name", regular)
+	if err != nil || p.Name != "Inter" || p.Scale < .998 || p.Scale > 1.002 {
+		t.Fatalf("Inter must fit itself: %v %+v", err, p)
+	}
+	if q, err := g.add("font", "", bold); err != nil || q != p || len(p.Weights) != 2 || len(g.pics) != 1 || p.Scale < .998 {
+		t.Fatalf("the bold one belongs to it: %v %+v", err, q)
+	}
+	made, err := os.ReadFile(filepath.Join(dir, p.file()+"-bold.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, err := readFont(made); err != nil || f.slot != "bold" || f.fit < .998 || f.fit > 1.002 {
+		t.Fatal("what comes out can't be read", err)
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, "Data.lua"))
+	if !strings.Contains(string(data), "fonts={\n{id=") || !strings.Contains(string(data), ",bold=") {
+		t.Fatal(string(data))
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 4 {
+		t.Fatal("older files left behind", files)
+	}
+	for _, bad := range [][]byte{nil, []byte("OTTO00000000000000"), regular[:200], regular[:len(regular)/2], append([]byte{0, 1, 0, 0, 0xff, 0xff}, make([]byte, 90)...)} {
+		if _, err := g.add("font", "x", bad); err == nil {
+			t.Fatal("took a broken font")
+		}
+	}
+	for i := 0; i < 4000; i++ { // broken in some place: an error or a font, never a crash
+		b, reach := append([]byte{}, regular...), len(regular)
+		if i%2 == 0 { // the list of tables
+			reach = 400
+		}
+		for k := 0; k < 1+i%4; k++ {
+			b[(i*7919+k*104729)%reach] ^= byte(i*31 + k*17 + 1)
+		}
+		if f, err := readFont(b); err == nil {
+			f.level(1.1)
+		}
+	}
+	if g.remove(p.ID) != nil {
+		t.Fatal("remove")
+	}
+	if files, _ := os.ReadDir(g.dir); len(files) != 1 {
+		t.Fatal("originals left behind", files)
+	}
+}

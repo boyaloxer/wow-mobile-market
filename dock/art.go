@@ -35,15 +35,19 @@ func (b box) w() int { return b[2] - b[0] }
 func (b box) h() int { return b[3] - b[1] }
 
 type picture struct {
-	ID, Name, Kind string // Kind: wall or frame
+	ID, Name, Kind string // Kind: wall, frame or font
 	W, H           int    // of the original
 	Found          bool   // a frame: it has a hole of its own
 	Hole           box    // where that is
 	Hand           bool   // the player drew the screen's place
 	Screen         box
-	Round          int  // how round its corners are
-	Clear          bool // take the plain background around it away
-	Version        int  // counts up when what the game gets changes: a new file name, so nothing old is shown
+	Round          int                // how round its corners are
+	Clear          bool               // take the plain background around it away
+	Version        int                // counts up when what the game gets changes: a new file name, so nothing old is shown
+	Family         string             // a font: what it calls itself,
+	Weights        map[string]float64 // its files, and how large each may be drawn,
+	Scale          float64            // the least of these
+	Cyrillic       bool
 	Out            struct {
 		W, H   int
 		Screen box
@@ -108,6 +112,9 @@ func readPng(b []byte) (*image.NRGBA, error) {
 }
 
 func (g *gallery) add(kind, name string, b []byte) (*picture, error) {
+	if kind == "font" {
+		return g.addFont(name, b)
+	}
 	if kind != "wall" && kind != "frame" {
 		return nil, errors.New("neither a background nor a frame")
 	}
@@ -117,12 +124,11 @@ func (g *gallery) add(kind, name string, b []byte) (*picture, error) {
 	}
 	g.Lock()
 	defer g.Unlock()
-	if len(g.pics) >= artMost {
-		return nil, fmt.Errorf("there are %d pictures already; remove one first", artMost)
+	p, err := g.fresh(kind, name)
+	if err != nil {
+		return nil, err
 	}
-	k := make([]byte, 4)
-	rand.Read(k)
-	p := &picture{ID: hex.EncodeToString(k), Name: cleanName(name), Kind: kind, W: img.Rect.Dx(), H: img.Rect.Dy()}
+	p.W, p.H = img.Rect.Dx(), img.Rect.Dy()
 	if kind == "frame" {
 		p.look(img)
 	}
@@ -142,6 +148,14 @@ func (g *gallery) add(kind, name string, b []byte) (*picture, error) {
 		}
 	}
 	return p, g.give(p)
+}
+func (g *gallery) fresh(kind, name string) (*picture, error) {
+	if len(g.pics) >= artMost {
+		return nil, fmt.Errorf("there are %d already; remove one first", artMost)
+	}
+	k := make([]byte, 4)
+	rand.Read(k)
+	return &picture{ID: hex.EncodeToString(k), Name: cleanName(name), Kind: kind}, nil
 }
 func cleanName(s string) string {
 	s = strings.Map(func(r rune) rune {
@@ -212,6 +226,9 @@ func (g *gallery) remove(id string) error {
 		if p.ID == id {
 			g.pics = append(g.pics[:i], g.pics[i+1:]...)
 			os.Remove(g.original(p))
+			for s := range p.Weights {
+				os.Remove(g.fontFile(p, s))
+			}
 			g.say("info", "Removed %s.", p.Name)
 			g.save()
 			return g.export()
@@ -583,6 +600,13 @@ func side(n int) int {
 
 // ---- into the game's folder
 
+func (p *picture) first() string { // one of its files in the game's folder
+	if p.Kind == "font" {
+		_, s := p.weights()
+		return p.file() + "-" + s + ".ttf"
+	}
+	return p.file() + ".tga"
+}
 func (p *picture) file() string { return fmt.Sprintf("%s-%d", p.ID, p.Version) }
 
 // makes the files of one picture and the list anew
@@ -599,6 +623,9 @@ func (g *gallery) make(p *picture) error {
 	dir, err := g.folder()
 	if err != nil {
 		return g.failed(err)
+	}
+	if p.Kind == "font" {
+		return g.failed(g.makeFont(p, dir))
 	}
 	img, err := g.load(p)
 	if err != nil {
@@ -653,13 +680,21 @@ func (g *gallery) export() error {
 		return g.failed(err)
 	}
 	keep := map[string]bool{"Data.lua": true, artAddon + ".toc": true}
-	var walls, frames strings.Builder
+	var walls, frames, fonts strings.Builder
 	for _, p := range g.pics {
 		f := p.file()
-		if _, err := os.Stat(filepath.Join(dir, f+".tga")); err != nil { // another folder, or somebody tidied up
+		if _, err := os.Stat(filepath.Join(dir, p.first())); err != nil { // another folder, or somebody tidied up
 			if g.make(p) != nil {
 				continue
 			}
+		}
+		if p.Kind == "font" {
+			have, _ := p.weights()
+			for _, s := range have {
+				keep[f+"-"+s+".ttf"] = true
+			}
+			fonts.WriteString(p.fontLua())
+			continue
 		}
 		keep[f+".tga"] = true
 		if p.Kind == "wall" {
@@ -674,12 +709,12 @@ func (g *gallery) export() error {
 	if err := writeFile(filepath.Join(dir, artAddon+".toc"), []byte(toc)); err != nil {
 		return g.failed(err)
 	}
-	if err := writeFile(filepath.Join(dir, "Data.lua"), []byte("-- Written by the Charging Dock\nWoWMobile_ArtData={v=1,walls={\n"+walls.String()+"},frames={\n"+frames.String()+"}}\n")); err != nil {
+	if err := writeFile(filepath.Join(dir, "Data.lua"), []byte("-- Written by the Charging Dock\nWoWMobile_ArtData={v=1,walls={\n"+walls.String()+"},frames={\n"+frames.String()+"},fonts={\n"+fonts.String()+"}}\n")); err != nil {
 		return g.failed(err)
 	}
 	old, _ := os.ReadDir(dir) // files of pictures that are gone or were changed. Only our own kind of name.
 	for _, e := range old {
-		if n := e.Name(); !keep[n] && len(n) > 9 && n[8] == '-' && strings.HasSuffix(n, ".tga") {
+		if n := e.Name(); !keep[n] && len(n) > 9 && n[8] == '-' && (strings.HasSuffix(n, ".tga") || strings.HasSuffix(n, ".ttf")) {
 			os.Remove(filepath.Join(dir, n))
 		}
 	}
@@ -697,7 +732,7 @@ func (g *gallery) check() {
 	dir, err := g.folder()
 	if err == nil {
 		for _, p := range g.pics {
-			if _, e := os.Stat(filepath.Join(dir, p.file()+".tga")); e != nil {
+			if _, e := os.Stat(filepath.Join(dir, p.first())); e != nil {
 				err = e
 			}
 		}
@@ -750,6 +785,13 @@ func (g *gallery) serve(m *http.ServeMux) {
 			http.NotFound(w, r)
 			return
 		}
+		if p.Kind == "font" {
+			_, first := p.weights()
+			w.Header().Set("Content-Type", "font/ttf")
+			w.Header().Set("Cache-Control", "max-age=86400")
+			http.ServeFile(w, r, g.fontFile(p, first))
+			return
+		}
 		b, err := os.ReadFile(g.original(p))
 		if r.URL.Query().Has("made") && p.Kind == "frame" && err == nil {
 			if img, e := readPng(b); e == nil {
@@ -772,7 +814,7 @@ func (g *gallery) serve(m *http.ServeMux) {
 	m.HandleFunc("POST /art/add", func(w http.ResponseWriter, r *http.Request) {
 		var b bytes.Buffer
 		if _, err := b.ReadFrom(http.MaxBytesReader(w, r.Body, 40<<20)); err != nil {
-			fail(w, errors.New("the picture is too large"))
+			fail(w, errors.New("the file is too large"))
 			return
 		}
 		p, err := g.add(r.URL.Query().Get("kind"), r.URL.Query().Get("name"), b.Bytes())
