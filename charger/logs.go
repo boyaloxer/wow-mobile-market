@@ -743,10 +743,10 @@ func (l *logs) step() (more bool) {
 	l.a.Unlock()
 	l.Lock()
 	defer l.Unlock()
+	l.listen(addons) // (only reads what the game wrote: who plays)
 	if !on || l.key == "" || l.key == "bad" {
 		return false
 	}
-	l.listen(addons)
 	if time.Now().Before(l.until) {
 		return false
 	}
