@@ -159,6 +159,14 @@ func newFakeWcl(t *testing.T) *fakeWcl {
 			} else {
 				out["reportData"] = map[string]any{"reports": map[string]any{"data": []any{made["report"]}}}
 			}
+		case strings.Contains(q, "r0: report"): // several at once
+			o := map[string]any{}
+			for _, m := range regexp.MustCompile(`(r\d+): report\(code: "(\w+)"\) \{ dps: rankings\(fightIDs: \[\d`).FindAllStringSubmatch(q, -1) {
+				if m[2] == "abc" || m[2] == "WbwZ24gCpFcJKnDM" {
+					o[m[1]] = map[string]any{"dps": pick("rk", "fight-rankings", in2("", "rankings")...), "hps": pick("rk", "fight-rankings", in2("", "rankings")...)}
+				}
+			}
+			out["reportData"] = o
 		case strings.Contains(q, "report(code"):
 			c := in.Variables["c"].(string)
 			if c != "abc" && c != "WbwZ24gCpFcJKnDM" {
@@ -174,9 +182,6 @@ func newFakeWcl(t *testing.T) *fakeWcl {
 					}
 				}
 				x["fights"] = one
-			}
-			if strings.Contains(q, "hps: rankings") {
-				x["dps"], x["hps"] = pick("rk", "fight-rankings", in2("", "rankings")...), pick("rk", "fight-rankings", in2("", "rankings")...)
 			}
 			if strings.Contains(q, "dmg:") {
 				x["rankings"], x["dmg"], x["heal"], x["taken"] = pick("rk", "fight-rankings", in2("", "rankings")...), pick("dmg", "fight-damagedone", in2("", "table")...), pick("off", "fight-healing", in2("", "table")...), pick("off", "fight-damagetaken", in2("", "table")...)
@@ -329,6 +334,22 @@ func TestLogs(t *testing.T) {
 	if s := string(fresh); !strings.Contains(s, "abc:11:2") || !strings.Contains(s, `["player:Nobody Here"]={`) {
 		t.Error("what came in since isn't in the small file:", s)
 	}
+	// a guild that is asked for isn't done before its rankings are there
+	delete(l.s.Guilds, "5")
+	l.s.Reports = map[string]*kept{}
+	l.tries = map[string]int{}
+	l.s.Me = ""
+	l.me = person{}
+	l.wishes = []wish{{kind: "guild", key: "5", at: now() + 5}}
+	for l.s.Done["guild:5"] == nil && l.step() {
+	}
+	fresh, _ = os.ReadFile(filepath.Join(a.set.AddOns, newAddon, "Data.lua"))
+	if g := dig(readLua(string(fresh), newAddon), "guilds", "5", "rankings", "201"); str(g, "dps", "1", "1") != "Ana Bell" {
+		t.Error("the guild came without its rankings")
+	}
+	l.s.Me, l.me = me, person{"Ana Bell", "us", "pvp"}
+	l.wishes, l.dirty = nil, true
+	all(l)
 	if n = len(f.asked); all(l) != 0 || len(f.asked) != n {
 		t.Error("it asks for the same again")
 	}

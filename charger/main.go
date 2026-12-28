@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const version = "0.12"
+const version = "0.13"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -502,10 +502,10 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'")
-		fmt.Fprint(w, strings.Replace(pageHTML, "{{KEY}}", key, 1))
+		fmt.Fprint(w, strings.NewReplacer("{{KEY}}", key, "{{VER}}", version).Replace(pageHTML))
 	})
 	m.HandleFunc("GET /art/{name}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "max-age=3600")
+		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFileFS(w, r, art, "art/"+r.PathValue("name"))
 	})
 	m.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) {

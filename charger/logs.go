@@ -313,55 +313,89 @@ func (l *logs) unranked() *job {
 		}
 	}
 	for _, k := range gs {
-		had := map[string][]float64{} // the kills of a boss that are known: people often log the same raid
-		var todo []string
-		for _, ranked := range []bool{true, false} {
-			for _, c := range arr(l.s.Guilds[k].V, "reports") {
-				rep := l.s.Reports[c.(string)]
-				if rep == nil || (len(rep.X) > 0) != ranked || !ranked && l.tries["x"+c.(string)] >= 2 {
-					continue
-				}
-				fresh := false
-				for _, f := range arr(rep.V, "fights") {
-					if dig(f, "kill") != true {
-						continue
-					}
-					b, t, known := id(num(f, "b")), num(f, "t"), false
-					for _, x := range had[b] {
-						known = known || x-t < 90 && t-x < 90
-					}
-					if !known {
-						had[b], fresh = append(had[b], t), true
-					}
-				}
-				if fresh && !ranked {
-					todo = append(todo, c.(string))
-				}
-			}
-		}
-		if len(todo) > 0 {
-			return &job{name: "Getting the rankings of " + str(l.s.Guilds[k].V, "name"), do: func() error { l.tries["x"+todo[0]]++; return l.rankReport(k, todo[0]) }}
+		if todo := l.unread(k); len(todo) > 0 {
+			return &job{name: "Getting the rankings of " + str(l.s.Guilds[k].V, "name"), do: func() error { return l.rankReports(k, todo) }}
 		}
 	}
 	return nil
 }
-func (l *logs) rankReport(guild, code string) error {
-	kills := []int{}
-	for _, f := range arr(l.s.Reports[code].V, "fights") {
-		if dig(f, "kill") == true {
-			kills = append(kills, int(num(f, "id")))
+
+// the logs of a guild that have a kill nobody read yet
+func (l *logs) unread(guild string) (todo []string) {
+	had := map[string][]float64{} // the kills of a boss that are known: people often log the same raid
+	for _, ranked := range []bool{true, false} {
+		for _, c := range arr(l.s.Guilds[guild].V, "reports") {
+			code := c.(string)
+			rep := l.s.Reports[code]
+			if rep == nil || (len(rep.X) > 0) != ranked || !ranked && l.tries["x"+code] >= 2 {
+				continue
+			}
+			fresh := false
+			for _, f := range arr(rep.V, "fights") {
+				if dig(f, "kill") != true {
+					continue
+				}
+				b, t, known := id(num(f, "b")), num(f, "t"), false
+				for _, x := range had[b] {
+					known = known || x-t < 90 && t-x < 90
+				}
+				if !known {
+					had[b], fresh = append(had[b], t), true
+				}
+			}
+			if fresh && !ranked {
+				todo = append(todo, code)
+			}
 		}
 	}
-	d, err := l.ask(`query($c: String, $f: [Int]) { reportData { report(code: $c) { code dps: rankings(fightIDs: $f, timeframe: Historical) hps: rankings(fightIDs: $f, timeframe: Historical, playerMetric: hps) } } }`, map[string]any{"c": code, "f": kills})
+	return todo
+}
+
+// several logs in one question: somebody may be waiting for them
+func (l *logs) rankReports(guild string, codes []string) error {
+	codes = codes[:min(len(codes), 6)]
+	q := "query { reportData {"
+	for i, c := range codes {
+		l.tries["x"+c]++
+		kills := []string{}
+		for _, f := range arr(l.s.Reports[c].V, "fights") {
+			if dig(f, "kill") == true {
+				kills = append(kills, id(num(f, "id")))
+			}
+		}
+		ids := "[" + strings.Join(kills, ",") + "]"
+		q += fmt.Sprintf(" r%d: report(code: %q) { dps: rankings(fightIDs: %s, timeframe: Historical) hps: rankings(fightIDs: %s, timeframe: Historical, playerMetric: hps) }", i, c, ids, ids)
+	}
+	d, err := l.ask(q+" } }", nil)
 	if err != nil {
 		return err
 	}
-	if rep := l.s.Reports[code]; rep != nil {
-		if rep.X = parsesIn(dig(d, "reportData", "report")); len(rep.X) == 0 { // nothing ranked in it (yet): another log of the same raid may have it
-			l.tries["x"+code] = 2
+	for i, c := range codes {
+		if rep := l.s.Reports[c]; rep != nil {
+			if rep.X = parsesIn(dig(d, "reportData", fmt.Sprint("r", i))); len(rep.X) == 0 { // nothing ranked in it (yet): another log of the same raid may have it
+				l.tries["x"+c] = 2
+			}
 		}
 	}
 	l.rankGuild(guild)
+	return nil
+}
+
+// a guild somebody asked for: with its rankings, or it isn't done
+func (l *logs) wholeGuild(g float64) error {
+	if err := l.getGuild("id: "+id(g), 1); err != nil {
+		return err
+	}
+	for i := 0; i < 8; i++ {
+		todo := l.unread(id(g))
+		if len(todo) == 0 {
+			break
+		}
+		if err := l.rankReports(id(g), todo); err != nil {
+			l.say("The rankings of %s will follow: %s.", str(l.s.Guilds[id(g)].V, "name"), err)
+			break
+		}
+	}
 	return nil
 }
 func (l *logs) rankGuild(guild string) {
@@ -436,7 +470,7 @@ func (l *logs) grant(w wish) error {
 		return l.findPlayer(w.key)
 	case "guild":
 		if n, err := strconv.Atoi(w.key); err == nil {
-			return l.getGuild("id: "+strconv.Itoa(n), 1)
+			return l.wholeGuild(float64(n))
 		}
 		return l.findGuild(w.key)
 	case "report":
@@ -600,7 +634,7 @@ func (l *logs) findGuild(name string) error {
 	found := false
 	for i := range servers {
 		if g := num(d, "guildData", fmt.Sprint("g", i), "id"); g > 0 {
-			if err := l.getGuild("id: "+id(g), 1); err != nil {
+			if err := l.wholeGuild(g); err != nil {
 				return err
 			}
 			found = true
@@ -819,7 +853,7 @@ func (l *logs) run() {
 		}
 		select {
 		case <-l.wake:
-		case <-time.After(2 * time.Second):
+		case <-time.After(500 * time.Millisecond):
 		}
 	}
 }
