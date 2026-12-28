@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,6 +22,8 @@ type kept struct {
 	At, Used int64 // when it was read; when somebody last wanted it
 	V        obj   `json:",omitempty"`
 	L        list  `json:",omitempty"`
+	Mod      int64 `json:",omitempty"` // when something was added to it
+	X        list  `json:",omitempty"` // of a report: who did how well in its kills. Not for the game: the guild's rankings are made of it
 	Ab       obj   `json:",omitempty"` // the names and pictures of the abilities in it
 }
 type answered struct {
@@ -107,6 +110,8 @@ func (l *logs) say(f string, v ...any) {
 	}
 }
 
+var clientID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f-]{20,}$`)
+
 // a new key: tried at once, and only kept when it works
 func (l *logs) setKey(id, secret string) error {
 	id, secret = strings.TrimSpace(id), strings.TrimSpace(secret)
@@ -117,6 +122,9 @@ func (l *logs) setKey(id, secret string) error {
 	w.id, w.secret = id, secret
 	if _, err := w.ask(`{ worldData { zones { id } } }`, nil); err != nil {
 		if err == errKey {
+			if !clientID.MatchString(id) {
+				return errors.New("Warcraft Logs didn't accept this. The client ID is a long code with dashes, not the name, and the old V1 key doesn't work here")
+			}
 			return errors.New("Warcraft Logs didn't accept this key. Check that both parts are copied completely")
 		}
 		return err
@@ -266,6 +274,11 @@ func (l *logs) next() *job {
 			return &job{name: "Getting " + str(k.V, "g"), do: func() error { l.tries["g"+id(g)]++; return l.getGuild("id: "+id(g), 0) }}
 		}
 	}
+	if used < .65 {
+		if j := l.unranked(); j != nil {
+			return j
+		}
+	}
 	if used < .5 {
 		if j := l.ahead(false); j != nil {
 			return j
@@ -287,6 +300,82 @@ func (l *logs) next() *job {
 		return l.ahead(true)
 	}
 	return nil
+}
+
+// A guild's rankings are the best its members did in its own logs. Every log with a kill no other log had is read once.
+func (l *logs) unranked() *job {
+	var gs []string
+	for k, g := range l.s.Guilds {
+		if mine := l.s.Chars[l.s.Me]; mine != nil && id(num(mine.V, "gid")) == k {
+			gs = append([]string{k}, gs...)
+		} else if time.Since(time.Unix(g.Used, 0)) < 24*time.Hour {
+			gs = append(gs, k)
+		}
+	}
+	for _, k := range gs {
+		had := map[string][]float64{} // the kills of a boss that are known: people often log the same raid
+		var todo []string
+		for _, ranked := range []bool{true, false} {
+			for _, c := range arr(l.s.Guilds[k].V, "reports") {
+				rep := l.s.Reports[c.(string)]
+				if rep == nil || (len(rep.X) > 0) != ranked || !ranked && l.tries["x"+c.(string)] >= 2 {
+					continue
+				}
+				fresh := false
+				for _, f := range arr(rep.V, "fights") {
+					if dig(f, "kill") != true {
+						continue
+					}
+					b, t, known := id(num(f, "b")), num(f, "t"), false
+					for _, x := range had[b] {
+						known = known || x-t < 90 && t-x < 90
+					}
+					if !known {
+						had[b], fresh = append(had[b], t), true
+					}
+				}
+				if fresh && !ranked {
+					todo = append(todo, c.(string))
+				}
+			}
+		}
+		if len(todo) > 0 {
+			return &job{name: "Getting the rankings of " + str(l.s.Guilds[k].V, "name"), do: func() error { l.tries["x"+todo[0]]++; return l.rankReport(k, todo[0]) }}
+		}
+	}
+	return nil
+}
+func (l *logs) rankReport(guild, code string) error {
+	kills := []int{}
+	for _, f := range arr(l.s.Reports[code].V, "fights") {
+		if dig(f, "kill") == true {
+			kills = append(kills, int(num(f, "id")))
+		}
+	}
+	d, err := l.ask(`query($c: String, $f: [Int]) { reportData { report(code: $c) { code dps: rankings(fightIDs: $f, timeframe: Historical) hps: rankings(fightIDs: $f, timeframe: Historical, playerMetric: hps) } } }`, map[string]any{"c": code, "f": kills})
+	if err != nil {
+		return err
+	}
+	if rep := l.s.Reports[code]; rep != nil {
+		if rep.X = parsesIn(dig(d, "reportData", "report")); len(rep.X) == 0 { // nothing ranked in it (yet): another log of the same raid may have it
+			l.tries["x"+code] = 2
+		}
+	}
+	l.rankGuild(guild)
+	return nil
+}
+func (l *logs) rankGuild(guild string) {
+	g := l.s.Guilds[guild]
+	if g == nil {
+		return
+	}
+	reports := map[string]list{}
+	for _, c := range arr(g.V, "reports") {
+		if rep := l.s.Reports[c.(string)]; rep != nil && rep.X != nil {
+			reports[c.(string)] = rep.X
+		}
+	}
+	g.V["rankings"], g.Mod = guildRanks(reports, arr(g.V, "members"), int(num(g.V, "size"))), now()
 }
 
 // Who looks at a player opens their best kills next: they are here before anybody asks
@@ -531,7 +620,7 @@ func (l *logs) getGuild(which string, wanted int64) error {
 	for _, z := range l.s.Zones {
 		more += " z" + id(num(z, "id")) + ": zoneRanking(zoneId: " + id(num(z, "id")) + ") { progress { " + rank + " } speed { " + rank + " } completeRaidSpeed { " + rank + " } }"
 	}
-	d, err := l.ask(`{ guildData { guild(`+which+`) { id name faction { name } server { name slug region { slug } } members(limit: 100, page: 1) { total data { name classID guildRank } }`+more+` } } }`, nil)
+	d, err := l.ask(`{ guildData { guild(`+which+`) { id name faction { name } server { name slug region { slug } } members(limit: 100, page: 1) { total data { name classID guildRank } } m2: members(limit: 100, page: 2) { data { name classID guildRank } } m3: members(limit: 100, page: 3) { data { name classID guildRank } }`+more+` } } }`, nil)
 	if err != nil {
 		return err
 	}
@@ -540,14 +629,18 @@ func (l *logs) getGuild(which string, wanted int64) error {
 		return nothing
 	}
 	key, v := id(num(g, "id")), guildOf(g, l.s.Zones, l.s.Classes)
-	d, err = l.ask(`{ reportData { reports(guildID: `+key+`, limit: 20) { data { `+reportHead+` } } } }`, nil)
+	d, err = l.ask(`{ reportData { reports(guildID: `+key+`, limit: 30) { data { `+reportHead+` } } } }`, nil)
 	if err != nil {
 		return err
 	}
 	codes := list{}
 	for _, r := range arr(d, "reportData", "reports", "data") {
 		if c := str(r, "code"); c != "" {
-			l.s.Reports[c] = &kept{At: now(), Used: now(), V: reportOf(r)}
+			k := &kept{At: now(), Used: now(), V: reportOf(r)}
+			if was := l.s.Reports[c]; was != nil && len(arr(was.V, "fights")) == len(arr(k.V, "fights")) { // (a raid that goes on is read again)
+				k.X = was.X
+			}
+			l.s.Reports[c] = k
 			codes = append(codes, c)
 		}
 	}
@@ -557,6 +650,7 @@ func (l *logs) getGuild(which string, wanted int64) error {
 		k.Used = now()
 	}
 	l.s.Guilds[key], l.tries["g"+key] = k, 0
+	l.rankGuild(key)
 	return nil
 }
 
@@ -569,7 +663,11 @@ func (l *logs) getReport(code string) error {
 	if r == nil {
 		return nothing
 	}
-	l.s.Reports[code] = &kept{At: now(), Used: now(), V: reportOf(r)}
+	k := &kept{At: now(), Used: now(), V: reportOf(r)}
+	if was := l.s.Reports[code]; was != nil {
+		k.X = was.X
+	}
+	l.s.Reports[code] = k
 	return nil
 }
 
@@ -749,7 +847,7 @@ func (l *logs) lua(name string, since int64) []byte {
 	for shelf, m := range l.s.shelves() {
 		o := obj{}
 		for k, e := range m {
-			if e.At < since {
+			if max(e.At, e.Mod) < since {
 				continue
 			}
 			if e.L != nil {

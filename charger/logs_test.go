@@ -48,7 +48,7 @@ var made = map[string]any{
 	"guild":   parsed(`{"id":5,"name":"Oak","faction":{"name":"Alliance"},"server":{"name":"PvP","region":{"slug":"US"}},"members":{"total":2,"data":[{"name":"Ana Bell","classID":8,"guildRank":1},{"name":"Bo Crow","classID":4,"guildRank":2}]}}`),
 	"gzone":   parsed(`{"progress":{"worldRank":{"number":3010,"color":"uncommon"},"regionRank":{"number":1260,"color":"uncommon"},"serverRank":{"number":759,"color":"rare"}},"speed":null,"completeRaidSpeed":null}`),
 	"report":  parsed(`{"code":"abc","title":"Friday","startTime":1798000000000,"endTime":1798003600000,"zone":{"id":2,"name":"Summit"},"owner":{"name":"bo"},"guild":{"id":5,"name":"Oak"},"fights":[{"id":11,"encounterID":201,"name":"Big Boss","kill":true,"startTime":1000,"endTime":172000,"size":20}]}`),
-	"rk":      parsed(`{"data":[{"deaths":0,"roles":{"dps":{"characters":[{"name":"Ana Bell","rankPercent":99,"spec":"Combat"},{"name":"Bo Crow","rankPercent":40,"spec":"Frost"}]}}}]}`),
+	"rk":      parsed(`{"data":[{"deaths":0,"fightID":11,"encounter":{"id":201},"roles":{"dps":{"characters":[{"name":"Ana Bell","rankPercent":99,"spec":"Combat"},{"name":"Bo Crow","rankPercent":40,"spec":"Frost"},{"name":"A Guest","class":"Mage","rankPercent":70,"amount":9}]},"healers":{"characters":[{"name":"Bo Crow","class":"Mage","rankPercent":12,"amount":300}]}}}]}`),
 	"dmg":     parsed(`{"data":{"entries":[{"id":14,"name":"Ana Bell","type":"Rogue","icon":"Rogue-Combat","itemLevel":62,"total":164700,"activeTime":170000,"abilities":[{"guid":10,"name":"Stab (Rank 4)","icon":"a.jpg","total":90000}]},{"id":2,"name":"Bo Crow","type":"Mage","icon":"Mage-Frost","total":90000},{"id":30,"name":"Wolf","type":"Pet","total":5}]}}`),
 	"actors":  parsed(`{"actors":[{"id":14,"name":"Ana Bell"},{"id":50,"name":"Big Boss"}],"abilities":[{"gameID":10,"name":"Stab (Rank 4)","icon":"a.jpg"},{"gameID":11,"name":"Poison","icon":"b.jpg"},{"gameID":20,"name":"Roar","icon":"c.jpg"}]}`),
 	"casts":   parsed(`{"data":[{"timestamp":3300,"type":"cast","abilityGameID":10,"targetID":50},{"timestamp":5000,"type":"begincast","abilityGameID":10},{"timestamp":6000,"type":"cast","abilityGameID":11,"targetID":50}]}`),
@@ -174,6 +174,9 @@ func newFakeWcl(t *testing.T) *fakeWcl {
 					}
 				}
 				x["fights"] = one
+			}
+			if strings.Contains(q, "hps: rankings") {
+				x["dps"], x["hps"] = pick("rk", "fight-rankings", in2("", "rankings")...), pick("rk", "fight-rankings", in2("", "rankings")...)
 			}
 			if strings.Contains(q, "dmg:") {
 				x["rankings"], x["dmg"], x["heal"], x["taken"] = pick("rk", "fight-rankings", in2("", "rankings")...), pick("dmg", "fight-damagedone", in2("", "table")...), pick("off", "fight-healing", in2("", "table")...), pick("off", "fight-damagetaken", in2("", "table")...)
@@ -302,6 +305,9 @@ func TestLogs(t *testing.T) {
 	g := dig(d, "logs", "abc:11:14")
 	if num(g, "casts", "1", "1") != 2.3 || str(g, "casts", "1", "3") != "Big Boss" || num(g, "dots", "11", "1", "2") != 10 || num(g, "dots", "11", "2", "1") != 39 || dig(g, "auras", "1", "own") != true || num(g, "auras", "1", "up") != 50 || str(d, "abilities", "10", "1") != "Stab" || str(d, "zones", "1", "bosses", "1", "2") != "Big Boss" {
 		t.Fatal("the fight isn't as it was:", string(b))
+	}
+	if g := dig(d, "guilds", "5", "rankings", "201"); str(g, "dps", "1", "1") != "Ana Bell" || num(g, "dps", "1", "4") != 99 || str(g, "dps", "1", "6") != "abc" || dig(g, "dps", "3") != nil || num(g, "hps", "1", "5") != 300 {
+		t.Error("the guild's rankings:", g)
 	}
 	// asked for from the phone
 	time.Sleep(10 * time.Millisecond)

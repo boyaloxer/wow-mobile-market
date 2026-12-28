@@ -133,8 +133,10 @@ func guildOf(g any, zones list, classes map[int]string) obj {
 		}
 	}
 	members := list{}
-	for _, m := range arr(g, "members", "data") {
-		members = append(members, list{dig(m, "name"), or(classes[int(num(m, "classID"))], false), dig(m, "guildRank")})
+	for _, page := range []string{"members", "m2", "m3"} {
+		for _, m := range arr(g, page, "data") {
+			members = append(members, list{dig(m, "name"), or(classes[int(num(m, "classID"))], false), dig(m, "guildRank")})
+		}
 	}
 	out["members"] = members
 	return out
@@ -147,6 +149,73 @@ func reportOf(x any) obj {
 		}
 	}
 	return obj{"title": dig(x, "title"), "t": when(num(x, "startTime")), "zone": dig(x, "zone", "id"), "zname": dig(x, "zone", "name"), "owner": dig(x, "owner", "name"), "g": dig(x, "guild", "name"), "gid": dig(x, "guild", "id"), "fights": fights}
+}
+
+// who did how well in the kills of a report: { boss, fight, 1 for healing, name, class, spec, parse, amount }
+func parsesIn(r any) list {
+	out := list{}
+	for i, m := range []string{"dps", "hps"} {
+		for _, f := range arr(r, m, "data") {
+			for _, role := range []string{"tanks", "healers", "dps"} {
+				if (role == "healers") != (m == "hps") {
+					continue
+				}
+				for _, p := range arr(f, "roles", role, "characters") {
+					if n := str(p, "name"); n != "" && dig(p, "rankPercent") != nil {
+						out = append(out, list{num(f, "encounter", "id"), num(f, "fightID"), float64(i), n, str(p, "class"), str(p, "spec"), num(p, "rankPercent"), r1(num(p, "amount"))})
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// the best parse of each member on each boss: { [boss] = { dps = { { name, class, spec, parse, amount, code, fight }, ... }, hps = the same } }
+func guildRanks(reports map[string]list, members list, size int) obj {
+	in := map[string]bool{}
+	for _, m := range members {
+		in[low(m.(list)[0].(string))] = true
+	}
+	all := len(members) >= size // else a member could be missing from the list, and nobody is left out
+	best := map[string]map[string]list{}
+	for code, x := range reports {
+		for _, e := range x {
+			p := e.(list)
+			name := p[3].(string)
+			if all && !in[low(name)] {
+				continue
+			}
+			k := id(p[0].(float64)) + ":" + []string{"dps", "hps"}[int(p[2].(float64))]
+			if best[k] == nil {
+				best[k] = map[string]list{}
+			}
+			was := best[k][name]
+			if was == nil || p[6].(float64) > was[3].(float64) || p[6] == was[3] && p[7].(float64) > was[4].(float64) {
+				best[k][name] = list{name, p[4], p[5], p[6], p[7], code, p[1]}
+			}
+		}
+	}
+	out := obj{}
+	for k, who := range best {
+		boss, metric, _ := strings.Cut(k, ":")
+		rows := list{}
+		for _, p := range who {
+			rows = append(rows, p)
+		}
+		sort.Slice(rows, func(i, j int) bool {
+			x, y := rows[i].(list), rows[j].(list)
+			if x[3] != y[3] {
+				return x[3].(float64) > y[3].(float64)
+			}
+			return x[4].(float64) > y[4].(float64) || x[4] == y[4] && x[0].(string) < y[0].(string)
+		})
+		if out[boss] == nil {
+			out[boss] = obj{}
+		}
+		out[boss].(obj)[metric] = rows
+	}
+	return out
 }
 
 // r: a report with one fight, its rankings, and the tables dmg, heal and taken

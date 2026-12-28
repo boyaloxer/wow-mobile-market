@@ -3,6 +3,23 @@
 A small program for Windows and Mac (macOS 13 or newer) that keeps the apps on your WoW Mobile phone charged. An addon can't go online,
 so this gets what an app needs and writes it to a file the game loads. So far it serves **Market** with auction prices, and **Logs** with Warcraft Logs.
 
+## Getting your Warcraft Logs key
+
+A Warcraft Logs account is free, and so is the key. It is a **V2 client**, which has two parts: a client ID and a client secret.
+
+1. Sign in and open **[forever.warcraftlogs.com/api/clients](https://forever.warcraftlogs.com/api/clients)**.
+2. Press **Create Client**. Any name works. The redirect URL can be `http://localhost`. Leave "Public Client" unchecked.
+3. Copy the **client secret** right away. **It is only shown this once.**
+4. Copy the **client ID**, the long code with dashes. It stays visible on that page.
+5. In the Phone Charger open **Logs**, press **Allow**, then **Add API key**, and paste both.
+
+Good to know:
+
+- Already have a client, but not its secret? The site can't show it again. Create a new client.
+- The "V1 client name" and "V1 client key" in your profile are an older kind of key. They don't work here.
+- The client's name isn't its ID.
+- The key is yours alone. Don't post it or send it to anybody. The charger keeps it on your computer.
+
 ## Market
 
 **Data by [Umbral Market](https://umbralmarket.com/forever)**, from its free [price API](https://umbralmarket.com/forever/developers).
@@ -24,7 +41,7 @@ published again: every charger gets its own, so never ship a `Data.lua`.
 
 - Goes online only after the player pressed Allow. The key is tried once, kept on this computer (on Windows with the protection Windows
   uses for its own passwords), sent to Warcraft Logs only, and never shown again, not even on the charger's own page.
-- Each hour: the page of the character played last, and of their guild. Once a day: the rankings. Everything else when the phone asks
+- Each hour: the page of the character played last, and of their guild. The guild's rankings are the best parses of its members in its own newest logs. Once a day: the rankings. Everything else when the phone asks
   for it: **Get it** and **Check** in the Logs app. Of a player's best kills it gets the timelines ahead of time.
 - Keeps an eye on the key's points: with half of the hour's used it gets nothing ahead of time, and it stops before they run out.
 - Writes `WoWMobile_LogsData` (all of it) and `WoWMobile_LogsNew` (what came in since the last `/reload`).

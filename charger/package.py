@@ -11,7 +11,11 @@ Warcraft Logs for the Logs app. You need the WoW Mobile addon, and the apps you 
 %s
 Its window opens. Check in the settings that it has the right AddOns folder.
 Market: play once and log out. The charger sees which auction house is yours and gets its prices.
-Logs: press Allow, then add the API key of your Warcraft Logs account (a client ID and a client secret).
+Logs: press Allow, then Add API key. It is a V2 client of your free Warcraft Logs account and has two parts. To get one:
+   - Open https://forever.warcraftlogs.com/api/clients and press Create Client. Any name, http://localhost as the redirect
+     URL, and "Public Client" left unchecked.
+   - Copy the client secret right away: it is only shown this once. Lost it? Create a new client.
+   - Copy the client ID, the long code with dashes. The "V1" key in your profile is an older kind and doesn't work here.
 Start WoW again. From then on, /reload in the game brings in what is new.
 
 You can close the window: the charger keeps running. Open it again to get the window back. "Quit" is in the settings.
