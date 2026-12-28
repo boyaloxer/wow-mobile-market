@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: WoW Mobile: Market
 ## Notes: Auction prices, charts and history on your phone. Real prices with the WoW Mobile Phone Charger (Data by Umbral Market, umbralmarket.com/forever), sample prices without.
-## Version: 0.8
+## Version: 0.9
 ## X-License: GPL-2.0-only
 ## Dependencies: WoWMobile
 
