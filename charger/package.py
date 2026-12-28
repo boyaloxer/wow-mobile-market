@@ -5,18 +5,19 @@ HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.abspath(sys.arg
 NAME = "WoW Mobile Phone Charger"; VERSION = re.search(r'version = "(.+?)"', open(os.path.join(HERE, "main.go")).read())[1]
 ABOUT = """WoW Mobile Phone Charger %s
 
-Keeps the apps on your WoW Mobile phone charged with what an addon can't get by itself. Right now that is the prices for
-the Market app. You need the WoW Mobile and WoW Mobile Market addons.
+Keeps the apps on your WoW Mobile phone charged with what an addon can't get by itself: prices for the Market app, and
+Warcraft Logs for the Logs app. You need the WoW Mobile addon, and the apps you want from these two.
 
 %s
-A page opens in your browser. Check that it has the right AddOns folder.
-Then play once and log out: the charger sees which auction house is yours and gets its prices. (You can also pick it on the page.)
-Start WoW again. From then on, /reload in the game brings in newer prices.
+Its window opens. Check in the settings that it has the right AddOns folder.
+Market: play once and log out. The charger sees which auction house is yours and gets its prices.
+Logs: press Allow, then add the API key of your Warcraft Logs account (a client ID and a client secret).
+Start WoW again. From then on, /reload in the game brings in what is new.
 
-You can close the page: the charger keeps running. Open it again to get the page back. "Quit" is at the bottom of the page.
-It doesn't start by itself with your computer.
+You can close the window: the charger keeps running. Open it again to get the window back. "Quit" is in the settings.
 
 Prices by Umbral Market, https://umbralmarket.com/forever
+Logs by Warcraft Logs, https://www.warcraftlogs.com
 """
 WIN = """1. Put "WoW Mobile Phone Charger.exe" anywhere you like and open it.
 2. The first time, Windows may say "Windows protected your PC", because the program isn't signed.

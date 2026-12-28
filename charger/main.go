@@ -1,10 +1,10 @@
 // The WoW Mobile Phone Charger: an addon can't go online, so this brings WoW Mobile's apps what they need from there. So far that is
-// auction prices from Umbral Market, once an hour, written where the Market app on the phone can see them.
+// auction prices from Umbral Market for the Market app, and Warcraft Logs, with the player's own key, for the Logs app.
 package main
 
 import (
 	"crypto/rand"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -23,12 +23,15 @@ import (
 	"time"
 )
 
-const version = "0.6"
+const version = "0.7"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
 //go:embed page.html
 var pageHTML string
+
+//go:embed art
+var art embed.FS
 
 type house struct{ Region, Ruleset, Faction string }
 
@@ -51,12 +54,15 @@ func (h house) valid() bool {
 }
 
 type settings struct {
-	House  house // none until it is known: nothing is read for a guess
-	Follow bool  // the house of the character played last
-	AddOns string
-	Paused bool
-	Made   int64 // when the prices' addon first came into the AddOns folder: the game sees it after a restart
-	Until  int64 // we were asked to stay away until then
+	House           house // none until it is known: nothing is read for a guess
+	Follow          bool  // the house of the character played last
+	AddOns          string
+	Paused          bool
+	Made            int64 // when the prices' addon first came into the AddOns folder: the game sees it after a restart
+	Until           int64 // we were asked to stay away until then
+	Off             bool  // no prices, please
+	Boot            bool  // start with the computer
+	LogsOn, LogsOff bool  // Warcraft Logs: allowed to go online; turned off
 }
 
 type app struct {
@@ -78,7 +84,8 @@ type app struct {
 	writeErr string
 	wake     chan struct{}
 	runID    string // another one after each start: an open page then loads itself again
-	seen     house  // where the last character plays, as the game wrote it down
+	logs     *logs
+	seen     house // where the last character plays, as the game wrote it down
 }
 
 type note struct {
@@ -225,7 +232,7 @@ func (a *app) pause() time.Duration {
 // a round if one is due. Returns how long to wait for the next.
 func (a *app) step() time.Duration {
 	a.Lock()
-	if a.set.Paused {
+	if a.set.Paused || a.set.Off {
 		a.Unlock()
 		return time.Hour
 	}
@@ -373,6 +380,7 @@ func newApp(dir, base string) *app {
 	}
 	a.store = loadStore(a.storePath(), a.set.House.path())
 	a.counted()
+	a.logs = newLogs(a, wclHome)
 	return a
 }
 
@@ -383,7 +391,9 @@ type view struct {
 	Paused, Busy, Follow, Covered                                                            bool
 	Prices, Next                                                                             int64
 	Log                                                                                      []note
-	Phone, Market                                                                            bool  // are the two addons there
+	Phone, Market                                                                            bool // are the two addons there
+	Off, Boot, CanBoot                                                                       bool
+	Logs                                                                                     logsView
 	Wrote, Saved, Made                                                                       int64 // when the prices were written, when the game last saved (logout or /reload), when their addon was made
 }
 
@@ -399,12 +409,17 @@ func (a *app) counted() {
 
 func (a *app) view() view {
 	a.Lock()
+	addons, on, off := a.set.AddOns, a.set.LogsOn, a.set.LogsOff
+	a.Unlock()
+	logs := a.logs.view(addons, on, off)
+	a.Lock()
 	defer a.Unlock()
 	v := view{Version: version, State: a.state, Why: a.why, Region: a.set.House.Region, Ruleset: a.set.House.Ruleset, Faction: a.set.House.Faction, AddOns: a.set.AddOns, WriteErr: a.writeErr,
 		Paused: a.set.Paused, Busy: a.busy, Next: a.next.Unix(), Log: append([]note{}, a.log...), Items: counts.items, Days: counts.days, Prices: counts.updated, Follow: a.set.Follow, Covered: a.seen.valid()}
 	if a.set.House.valid() {
 		v.House = a.set.House.name()
 	}
+	v.Logs, v.Off, v.Boot, v.CanBoot = logs, a.set.Off, a.set.Boot, canBoot
 	v.Doing, v.Run, v.Made = a.doing, a.runID, a.set.Made
 	when := func(path ...string) int64 {
 		if st, err := os.Stat(filepath.Join(path...)); err == nil {
@@ -464,6 +479,17 @@ func (a *app) change(in map[string]any) error {
 	if v, ok := in["paused"].(bool); ok {
 		a.set.Paused = v
 	}
+	if v, ok := in["boot"].(bool); ok && canBoot {
+		if err := startWithComputer(v); err != nil {
+			return errors.New("that couldn't be changed")
+		}
+		a.set.Boot = v
+	}
+	for k, to := range map[string]*bool{"off": &a.set.Off, "logsOn": &a.set.LogsOn, "logsOff": &a.set.LogsOff} {
+		if v, ok := in[k].(bool); ok {
+			*to = v
+		}
+	}
 	a.saveSettings()
 	return nil
 }
@@ -472,8 +498,12 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'")
 		fmt.Fprint(w, strings.Replace(pageHTML, "{{KEY}}", key, 1))
+	})
+	m.HandleFunc("GET /art/{name}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "max-age=3600")
+		http.ServeFileFS(w, r, art, "art/"+r.PathValue("name"))
 	})
 	m.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(a.view()) })
 	m.HandleFunc("POST /set", func(w http.ResponseWriter, r *http.Request) {
@@ -490,7 +520,19 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 			return
 		}
 		a.nudgeIfDue(before)
+		a.logs.nudge()
 	})
+	m.HandleFunc("POST /key", func(w http.ResponseWriter, r *http.Request) { // it is tried, kept on this computer, and never given out again
+		var in struct{ ID, Secret string }
+		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&in) != nil {
+			http.Error(w, "unreadable", 400)
+			return
+		}
+		if err := a.logs.setKey(in.ID, in.Secret); err != nil {
+			http.Error(w, err.Error(), 400)
+		}
+	})
+	m.HandleFunc("POST /dropkey", func(w http.ResponseWriter, r *http.Request) { a.logs.dropKey() })
 	m.HandleFunc("POST /quit", func(w http.ResponseWriter, r *http.Request) { quit() })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host || r.Method != "GET" && r.Header.Get("X-Key") != key {
@@ -504,7 +546,7 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 // a new house, or going on after a pause, starts at once: but not over and over
 func (a *app) nudgeIfDue(before house) {
 	a.Lock()
-	due := !a.set.Paused && !a.busy && (a.set.House != before || time.Since(a.last) > time.Hour)
+	due := !a.set.Paused && !a.set.Off && !a.busy && (a.set.House != before || time.Since(a.last) > time.Hour)
 	a.Unlock()
 	if due {
 		a.nudge()
@@ -582,7 +624,10 @@ func main() {
 	a := newApp(dir, home)
 	a.runID = fmt.Sprint(time.Now().UnixNano())
 	go a.run()
-	openBrowser("http://" + addr)
+	go a.logs.run()
+	if len(os.Args) < 2 || os.Args[1] != "-quiet" { // (started with the computer: no window)
+		openBrowser("http://" + addr)
+	}
 	log.Fatal(http.Serve(l, a.handler(addr, hex.EncodeToString(k), func() {
 		go func() { time.Sleep(200 * time.Millisecond); os.Exit(0) }()
 	})))

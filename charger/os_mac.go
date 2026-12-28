@@ -37,3 +37,7 @@ func standAlone() bool {
 	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	return c.Start() == nil
 }
+
+const canBoot = false
+
+func startWithComputer(bool) error { return nil }

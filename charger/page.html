@@ -1,113 +1,104 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>WoW Mobile Phone Charger</title>
-<link rel="icon" id="icon" href="data:,">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>WoW Mobile Phone Charger</title><link rel="icon" href="/art/home.png">
 <style>
-:root{color-scheme:dark;--sub:#a3a5b1;--line:#2a2c35;--good:#2bd28a;--warn:#ffb648;--bad:#ff6b63;--accent:#7d6bff}
-*{box-sizing:border-box}body{margin:0;background:#0a0b0f;color:#f2f3f7;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
-main{max-width:620px;margin:0 auto;padding:40px 24px 60px}p{margin:0}.sub{color:var(--sub);font-size:14px}
-.name{color:var(--sub);font-size:14px;font-weight:600}h1{font-size:28px;line-height:1.25;margin:6px 0 4px}h2{font-size:15px;color:var(--sub);font-weight:600;margin:32px 0 10px}
-.card{background:#17191f;border-radius:16px;padding:4px 20px}.pad{padding:18px 20px}
-.step{display:grid;grid-template-columns:26px 1fr;gap:14px;padding:16px 0;border-top:1px solid var(--line)}.step:first-child{border:0}.step b{display:block}
-.mark{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 14px/1 "Segoe UI",system-ui,sans-serif;background:var(--line);color:var(--sub)}
-.mark.good{background:#123a2a;color:var(--good)}.mark.warn{background:#43320f;color:var(--warn)}.mark.bad{background:#47201f;color:var(--bad)}
-.mark.busy{background:none;border:3px solid var(--line);border-top-color:var(--accent);animation:turn .9s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}
-@media(prefers-reduced-motion:reduce){.mark.busy{animation:none}}
-code{background:#24262e;border-radius:6px;padding:1px 7px;font:600 14px ui-monospace,Consolas,monospace;color:#f2f3f7}
-.bar{height:4px;border-radius:2px;background:var(--line);margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);border-radius:2px;width:0}
-summary{cursor:pointer;padding:14px 0;font-weight:600}summary .sub{font-weight:400;margin-left:8px}details>div{padding:0 0 18px}
-label{display:block;font-size:14px;color:var(--sub);margin:0 0 6px}
-input[type=text],select{width:100%;background:#24262e;border:1px solid #3b3e4a;color:inherit;border-radius:10px;padding:10px 12px;font:14px "Segoe UI",system-ui,sans-serif}select:disabled{opacity:.5}
-:focus-visible{outline:2px solid #9d90ff;outline-offset:2px}
-.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.folder{display:grid;grid-template-columns:1fr auto;gap:10px}
-.tick{display:flex;gap:12px;align-items:flex-start;color:inherit;font-size:16px;margin:0 0 16px;cursor:pointer}.tick input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent);flex:none}.tick .sub{display:block}
-button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}button.soft{background:#24262e;color:#f2f3f7}button:disabled{opacity:.45;cursor:default}
-.said{min-height:21px;margin-top:8px}.said.bad{color:var(--bad)}.said.good{color:var(--good)}
-.log{list-style:none;margin:0;padding:0}.log li{display:grid;grid-template-columns:74px 1fr;gap:12px;font-size:14px;padding:3px 0}.log time{color:var(--sub)}
-.end{display:grid;grid-template-columns:auto 1fr;gap:12px 16px;align-items:center}a{color:#a99dff}
-</style><main>
-<p class="name">WoW Mobile Phone Charger</p>
-<h1 id="head" role="status">Starting</h1><p class="sub" id="line"></p>
-<div class="card" style="margin-top:22px" id="steps">
-<div class="step"><span class="mark" id="m1" aria-hidden="true"></span><div><b id="t1">Your character</b><span class="sub" id="s1"></span></div></div>
-<div class="step"><span class="mark" id="m2" aria-hidden="true"></span><div><b id="t2">Prices</b><span class="sub" id="s2"></span><div class="bar" id="bar"><i></i></div></div></div>
-<div class="step"><span class="mark" id="m3" aria-hidden="true"></span><div><b id="t3">Your game</b><span class="sub" id="s3"></span></div></div>
-</div>
-<div class="card" style="margin-top:14px"><details id="set"><summary>Settings<span class="sub" id="sum"></span></summary><div>
-<label class="tick"><input type="checkbox" id="follow"><span><b>Follow my character</b><span class="sub">Switches by itself to the auction house of the character you played last.</span></span></label>
-<div class="three"><div><label for="region">Region</label><select id="region"><option value="">Choose</option><option value="us">US</option><option value="eu">EU</option></select></div><div><label for="ruleset">Ruleset</label><select id="ruleset"><option value="">Choose</option><option value="normal">Normal</option><option value="pvp">PvP</option><option value="rp">Roleplay</option><option value="rppvp">Roleplay PvP</option></select></div><div><label for="faction">Faction</label><select id="faction"><option value="">Choose</option><option value="alliance">Alliance</option><option value="horde">Horde</option><option value="neutral">Blackwater</option></select></div></div>
-<p class="sub said" id="said1" role="status"></p>
-<label for="addons" style="margin-top:12px">World of Warcraft's AddOns folder</label><div class="folder"><input type="text" id="addons" spellcheck="false"><button id="save" disabled>Save</button></div>
-<p class="sub said" id="said2" role="status"></p>
-</div></details></div>
-<h2>What it did</h2><div class="card pad"><ul class="log" id="log"></ul></div>
-<h2>Keep it running</h2><div class="card pad"><p class="sub" style="margin-bottom:16px">You can close this page, the charger goes on without it. Open the charger again to come back here. After you restart your computer, open it once: it doesn't start by itself.</p>
-<div class="end"><button id="pause" class="soft">Pause</button><span class="sub" id="pauseline"></span><button id="quit" class="soft">Quit</button><span class="sub">Closes the charger. Prices stay as they are until you open it again.</span></div></div>
-<p class="sub" style="margin-top:22px"><a href="https://umbralmarket.com/forever" target="_blank" rel="noreferrer">Data by Umbral Market</a> <span id="ver"></span></p></main>
+:root{color-scheme:dark}*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#3a3a41 transparent}
+body{margin:0;background:#121214;color:#dfe0e4;font:16px/1.375 "Noto Sans","Segoe UI",system-ui,sans-serif;height:100vh;min-height:480px;display:flex;flex-direction:column;overflow:hidden}
+p,h1,h2{margin:0}img{display:block}a{color:#7cb7ff}button,input,select{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none;padding:0;text-align:left}
+:focus-visible{outline:2px solid #8ab4ff;outline-offset:1px}[hidden]{display:none!important}
+.title{height:32px;flex:none;display:flex;align-items:center;justify-content:center;gap:8px;font-size:14px;font-weight:500}.title img{border-radius:4px}
+.all{flex:1;min-height:0;display:flex}.rail{width:72px;flex:none;display:flex;flex-direction:column;gap:8px;padding-top:2px}
+.srv{position:relative;width:72px;height:40px;display:grid;place-items:center}.srv img{border-radius:12px}.srv:before{content:"";position:absolute;left:0;top:50%;width:4px;height:0;transform:translateY(-50%);border-radius:0 4px 4px 0;background:#fff;transition:height .12s}
+.srv:hover:before{height:20px}.srv.on:before{height:40px}.srv.off img{opacity:.4}.badge{min-width:16px;border-radius:8px;background:#d83a42;color:#fff;font-size:12px;line-height:16px;font-weight:700;text-align:center}.srv .badge{position:absolute;right:10px;bottom:-4px;border:3px solid #121214;box-sizing:content-box;border-radius:11px}
+.in{flex:1;min-width:0;display:flex;border:1px solid #28282d;border-width:1px 0 0 1px;border-radius:12px 0 0 0;overflow:hidden}
+.side{position:relative;width:280px;flex:none;display:flex;flex-direction:column;border-right:1px solid #28282d}
+.pic{position:relative;height:124px;flex:none;overflow:hidden}.pic img{width:100%;height:100%;object-fit:cover}.pic:after{content:"";position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,.62),transparent 55%)}.pic b{position:absolute;z-index:1;left:16px;top:13px;color:#fff;font-weight:600}
+.plain{height:48px;flex:none;padding:0 16px;display:flex;align-items:center;font-weight:600;color:#fff;border-bottom:1px solid #28282d}
+.next{margin:12px 8px 0;position:relative;height:26px;flex:none;border:1px solid #2d2d33;border-radius:13px;overflow:hidden;background:#18181b;display:flex;align-items:center;padding:0 10px;font-size:12px;font-weight:600}.next i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#4c3fae,#7a68f0)}.next span{position:relative;color:#fff}.next span+span{margin-left:auto}
+.list{flex:1;min-height:0;overflow-y:auto;padding:8px 8px 12px}.cat{padding:16px 8px 5px;font-size:14px;font-weight:500;color:#9a9ba4}
+.ch{width:100%;min-height:34px;margin-bottom:2px;padding:0 8px;border-radius:8px;display:flex;align-items:center;gap:8px;font-weight:500;color:#9a9ba4}.ch svg{flex:none;color:#9a9ba4}.ch:hover{background:#1d1d20;color:#e3e4e8}.ch.on{background:#2c2c31;color:#fff}.ch .badge{margin-left:auto}.ch.has{color:#fff}
+.av{position:relative;flex:none}.av img{border-radius:50%}.av i{position:absolute;right:-3px;bottom:-3px;width:16px;height:16px;border:3px solid var(--b,#121214);border-radius:50%;background:var(--d)}.ch .av{margin:5px 4px 5px 0}
+.foot{margin:0 8px 8px;flex:none;border:1px solid #2d2d33;border-radius:8px;background:#1c1c20}.voice{padding:9px 12px;border-bottom:1px solid #2d2d33}.voice b{display:block;font-size:14px;font-weight:600}.small{font-size:12px;color:#a5a6af}
+.you{height:54px;padding:0 8px;display:flex;align-items:center;gap:8px}.you div{flex:1;min-width:0}.you b{display:block;font-size:14px;line-height:1.25;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ic{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:#b5b6be}.ic:hover{background:#2a2a2f;color:#fff}.ic.red{color:#ff8a86}
+main{flex:1;min-width:0;display:flex;flex-direction:column;background:#1a1a1e}
+.top{min-height:48px;flex:none;padding:0 16px;display:flex;align-items:center;gap:8px;border-bottom:1px solid #28282d;white-space:nowrap;overflow:hidden}.top h1{font-size:16px;font-weight:600;color:#fff}.top span{font-size:14px;color:#a5a6af;overflow:hidden;text-overflow:ellipsis}.top .dot{width:4px;height:4px;margin:0 6px;border-radius:50%;background:#55565e;flex:none}
+.tab{height:32px;padding:0 12px;border-radius:8px;display:flex;align-items:center;gap:7px;font-size:15px;font-weight:500;color:#b5b6be}.tab.on{background:#2c2c31;color:#fff}
+.bar{margin:0 8px;flex:none;min-height:32px;padding:4px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:0 16px;border-radius:0 0 8px 8px;background:#5b4ee0;color:#fff;font-size:14px;font-weight:600}
+.feed{flex:1;min-height:0;overflow-y:auto;padding:16px 0 24px}.msg{padding:6px 40px 6px 16px;margin-bottom:10px;display:flex;gap:16px}.msg:hover{background:#1e1e22}.msg>img{flex:none;margin-top:2px;border-radius:50%}.msg>div{flex:1;min-width:0}.who{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.who b{font-weight:600}.tag{padding:0 5px;border-radius:4px;background:#5b4ee0;color:#fff;font-size:11px;line-height:15px;font-weight:600}
+.emb{max-width:540px;margin-top:6px;padding:14px 18px 16px 14px;border:1px solid #303036;border-left:4px solid;border-radius:4px;background:#242429;font-size:14px}.emb h2{font-size:16px;font-weight:600;color:#fff}.emb p{margin-top:5px}.fields{margin-top:12px;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px 14px}.fields b{display:block;font-weight:600;color:#fff}.fields span{overflow-wrap:anywhere}
+.acts{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px}.b{height:34px;padding:0 16px;border-radius:8px;background:#393941;color:#fff;font-size:14px;font-weight:500}.b:hover{filter:brightness(1.14)}.b:disabled{opacity:.5;cursor:default}.b.main{background:#5b4ee0}.b.go{background:#2f7d47}.b.red{background:#b3323a}
+.picks{max-width:400px;margin-top:8px;display:flex;flex-direction:column;gap:8px}select,.inp{width:100%;height:42px;padding:0 10px;border:1px solid #35353c;border-radius:8px;background:#141417;font-size:15px}select:disabled{opacity:.6}
+.rows{flex:1;min-height:0;overflow-y:auto;padding:18px 20px}.fr{padding:11px 10px;border-radius:8px;display:flex;align-items:center;gap:12px;--b:#1a1a1e}.fr:hover{background:#232327}.fr>div{flex:1;min-width:0}.fr b{display:block;font-weight:600;color:#fff}.fr>div span{font-size:14px;color:#a5a6af}
+.mem{width:250px;flex:none;padding:0 8px 16px;background:#1a1a1e;border-left:1px solid #28282d;overflow-y:auto}.pt{padding:5px 8px;border-radius:8px;display:flex;align-items:center;gap:12px;--b:#1a1a1e}.pt:hover{background:#232327}.pt b{display:block;line-height:1.25;font-weight:500}.let{width:32px;height:32px;border-radius:50%;color:#fff;display:grid;place-items:center;font-weight:700;font-size:15px}
+.shade{position:fixed;z-index:5;inset:0;background:rgba(0,0,0,.7);display:grid;place-items:center;padding:16px}.dlg{width:100%;max-width:440px;padding:24px;border:1px solid #34343b;border-radius:12px;background:#242429}.dlg h2{font-size:20px;font-weight:600;color:#fff;display:flex;align-items:center;gap:12px}.dlg h2 img{border-radius:50%}.dlg label{display:block;margin:18px 0 8px;font-weight:500;color:#fff}.dlg .inp{height:44px;background:#18181b;border-color:#3c3c44}.two{display:flex;gap:8px;margin-top:20px}.two .b{flex:1;height:40px;text-align:center}.note{margin-top:10px;font-size:14px;color:#b5b6be}.bad{color:#ff8a86}.good{color:#6fd08a}
+.set{position:fixed;z-index:4;inset:0;display:flex;background:#1a1a1e}.set nav{width:270px;flex:none;padding:56px 12px 0 48px;background:#121214;border-right:1px solid #28282d}.set .body{flex:1;min-width:0;padding:56px 40px;overflow-y:auto}.set .body>div{max-width:660px}.set h1{margin:0 0 24px;font-size:20px;font-weight:600;color:#fff}.set label{font-weight:500;color:#fff}.folder{margin-top:8px;display:flex;gap:8px}.sw{margin-top:26px;padding-top:22px;border-top:1px solid #2c2c31;display:flex;align-items:center;gap:16px}.sw>div{flex:1}.sw b{display:block;font-weight:500;color:#fff}.sw span{font-size:14px;color:#a5a6af}
+.tg{width:44px;height:26px;padding:3px;border-radius:13px;background:#4a4a53;display:flex}.tg[aria-checked=true]{background:#5b4ee0;justify-content:flex-end}.tg i{width:20px;height:20px;border-radius:50%;background:#fff}.x{position:absolute;right:28px;top:48px;width:40px;height:40px;border:2px solid #6d6e77;border-radius:50%;display:grid;place-items:center}.keyrow{padding:14px 16px;border:1px solid #303036;border-radius:8px;background:#202024;display:flex;align-items:center;gap:12px}.keyrow img{border-radius:50%}.keyrow div{flex:1}.keyrow b{display:block;color:#fff;font-weight:600}
+@media(max-width:1080px){.mem{display:none}}@media(max-width:720px){.side{width:210px}}
+</style></head><body>
+<div class="title" id="title"></div><div class="all"><nav class="rail" id="rail" aria-label="Addons"></nav><div class="in"><div class="side" id="side"></div><main id="main"></main><aside class="mem" id="mem" aria-label="Parts"></aside></div></div><div id="over"></div><div id="dlg"></div>
 <script>
-const key="{{KEY}}",$=i=>document.getElementById(i),put=(i,t)=>{const e=$(i);if(e.textContent!==t)e.textContent=t}
-let v,run,typing=false,gone=false,shown=false
-const now=()=>Date.now()/1000,big=s=>s.charAt(0).toUpperCase()+s.slice(1),clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})
-const many=(n,w)=>n.toLocaleString("en-US")+" "+w+(n==1?"":"s")
-const ago=t=>{const m=Math.round((now()-t)/60);return m<1?"just now":m<60?many(m,"minute")+" ago":m<2880?many(Math.round(m/60),"hour")+" ago":Math.round(m/1440)+" days ago"}
-const inn=t=>{const s=t-now();return s<45?"in a moment":s<5400?"in about "+many(Math.max(1,Math.round(s/60)),"minute"):"in about "+many(Math.round(s/3600),"hour")}
-const mark=(n,how)=>{const e=$("m"+n);e.className="mark "+how;put("m"+n,{good:"✓",warn:"!",bad:"!",busy:"",wait:"•"}[how])}
-const step=(n,how,title,text)=>{mark(n,how);put("t"+n,title);put("s"+n,text)}
-function command(id,parts){const e=$(id),s=parts.join("|");if(e.dataset.s===s)return;e.dataset.s=s;e.replaceChildren(...parts.map(p=>{if(p[0]!="/")return p;const c=document.createElement("code");c.textContent=p;return c}))}
-function face(how,head,line){put("head",head);put("line",line);const c={good:"#2bd28a",warn:"#ffb648",bad:"#ff6b63",busy:"#7d6bff",off:"#6d6f7a"}[how]
-document.title=head+" · WoW Mobile Phone Charger";const i="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="'+c+'"/></svg>');if($("icon").href!==i)$("icon").href=i}
-function closed(head,line){face("off",head,line);$("steps").style.opacity=.4;for(const b of document.querySelectorAll("button,input,select"))b.disabled=true}
-async function draw(){if(gone)return
-try{v=await(await fetch("/state")).json()}catch{shown=true;closed("The charger isn't running","Open it again and this page comes back by itself.");return}
-if(shown||run&&run!==v.Run){location.reload();return}
-run=v.Run
-const s=v.State,wait=v.Wrote>v.Saved,addon=v.Phone&&v.Market
-// 1: whose prices
-if(s=="choose")step(1,"warn","Which auction house is yours?","Play a character with WoW Mobile and log out, and the charger sees it. Or pick it in the settings below.")
-else if(v.Follow&&v.Seen&&!v.Covered)step(1,"warn","No prices for your character","You last played on "+v.Seen+". Umbral Market doesn't have that auction house, so these stay on "+v.House+".")
-else step(1,"good",v.House,!v.Follow?"Picked by you in the settings.":v.Seen?"The auction house of the character you played last.":"Picked by you. After you log out once with WoW Mobile, it follows your character.")
-// 2: from Umbral Market
-$("bar").hidden=true
-const have=v.Items?many(v.Items,"item")+" and "+many(v.Days,"day")+" of history. Published "+clock(v.Prices)+", "+ago(v.Prices)+".":"No prices yet."
-if(v.Busy)step(2,"busy",v.Doing||"Getting prices","This takes a few seconds.")
-else if(s=="choose")step(2,"wait","Prices","They come as soon as the auction house is known.")
-else if(s=="blocked")step(2,"warn","Taking a break",v.Why+". It tries again "+inn(v.Next)+". "+have)
-else if(v.Paused)step(2,"wait","Paused",have+" It doesn't look for newer ones.")
-else if(s)step(2,"bad","Couldn't get new prices",big(v.Why)+". It tries again "+inn(v.Next)+". "+have)
-else{step(2,"good","Prices are in",have+" Blizzard publishes new ones about once an hour. Next look "+inn(v.Next)+".")
-const last=v.Log&&v.Log[0]?v.Log[0].At:0;if(last&&v.Next>last){$("bar").hidden=false;$("bar").firstChild.style.width=Math.min(100,Math.max(0,(now()-last)/(v.Next-last)*100))+"%"}}
-// 3: in the game
-const data=v.Wrote>0&&v.Items>0
-if(v.WriteErr)step(3,"bad","Can't reach your game",big(v.WriteErr)+". Check the folder in the settings.")
-else if(!addon)step(3,"warn",v.Phone?"The Market addon is missing":v.Market?"The WoW Mobile addon is missing":"WoW Mobile isn't installed here","It should be in the AddOns folder. Install it, or check the folder in the settings.")
-else if(!data)step(3,"wait","Your game","Gets the prices as soon as they are in.")
-else if(v.Made>v.Saved){mark(3,"warn");put("t3","Restart WoW once");command("s3",["The prices are new to the game, so this first time it has to start again completely. After that, ","/reload"," is enough."])}
-else if(wait){mark(3,"warn");put("t3","Newer prices are waiting");command("s3",["Type ","/reload"," in the game to load them. If you aren't playing, they load when you log in."])}
-else{mark(3,"good");put("t3","Your game has the newest prices");command("s3",["Nothing newer came in since your last ","/reload"," or logout at "+clock(v.Saved)+"."])}
-if(!$("s3").querySelector("code"))delete $("s3").dataset.s
-// in one sentence
-if(s=="choose")face("warn","Almost ready","The charger only needs to know your auction house.")
-else if(v.WriteErr||!addon)face("bad",$("t3").textContent,v.WriteErr?"The prices can't get into WoW.":"Without it, the prices can't be shown in the game.")
-else if(v.Busy)face("busy","Getting prices","You don't have to do anything.")
-else if(s=="blocked"||s)face(s=="blocked"?"warn":"bad","No new prices right now","It keeps trying by itself."+(v.Items?" The ones you have still work.":""))
-else if(v.Paused)face("off","Paused","Press Go on, at the bottom, to get prices again.")
-else if(v.Made>v.Saved)face("warn","Restart WoW to see the prices","Only this first time.")
-else if(wait)face("warn","New prices are ready","Type /reload in the game to see them.")
-else if(v.Follow&&v.Seen&&!v.Covered)face("warn","No prices for your character","The charger keeps "+v.House+" up to date instead.")
-else face("good","All up to date","The charger works by itself. You can close this page.")
-// settings
-const auto=v.Follow&&v.Covered;$("follow").checked=v.Follow
-for(const[i,k]of[["region","Region"],["ruleset","Ruleset"],["faction","Faction"]]){const e=$(i);e.disabled=auto;if(e!==document.activeElement&&(v.House||auto))e.value=v[k]}
-if(!typing)$("addons").value=v.AddOns
-put("sum",v.House?v.House+(auto?", follows your character":""):"");if((s=="choose"||v.WriteErr)&&!$("set").dataset.auto){$("set").open=true;$("set").dataset.auto=1}
-put("pause",v.Paused?"Go on":"Pause");put("pauseline",v.Paused?"Starts getting prices again.":"Stops getting prices until you press it again.");put("ver","· Version "+v.Version)
-const l=(v.Log||[]).map(n=>n.At+n.Text).join();if($("log").dataset.l!==l){$("log").dataset.l=l;$("log").replaceChildren(...(v.Log&&v.Log.length?v.Log:[{Text:"Nothing yet."}]).map(n=>{const i=document.createElement("li"),t=document.createElement("time"),x=document.createElement("span");t.textContent=n.At?clock(n.At):"";x.textContent=n.Text;i.append(t,x);return i}))}}
-function said(n,ok,text){const e=$("said"+n);e.className="sub said "+(ok?"good":"bad");e.textContent=text;clearTimeout(e.t);if(ok)e.t=setTimeout(()=>e.textContent="",5000)}
-async function post(p,b,n,done){let r;try{r=await fetch(p,{method:"POST",headers:{"X-Key":key},body:JSON.stringify(b||{})})}catch{if(n)said(n,false,"The charger isn't running.");return false}
-if(r.ok){if(n)said(n,true,done)}else if(n)said(n,false,big((await r.text()).trim())+".");await draw();return r.ok}
-$("follow").onchange=()=>post("/set",{follow:$("follow").checked},1,$("follow").checked?"It follows your character.":"Pick the auction house here.")
-for(const i of["region","ruleset","faction"])$(i).onchange=()=>{const h={region:$("region").value,ruleset:$("ruleset").value,faction:$("faction").value};if(h.region&&h.ruleset&&h.faction)post("/set",h,1,"Saved. Getting its prices now.");else said(1,true,"Now pick the rest.")}
-$("addons").oninput=()=>{typing=true;$("save").disabled=false;$("said2").textContent=""}
-$("save").onclick=async()=>{if(await post("/set",{addons:$("addons").value},2,"Saved. The prices go there now.")){typing=false;$("save").disabled=true}}
-$("pause").onclick=()=>post("/set",{paused:!v.Paused})
-$("quit").onclick=async()=>{if(await post("/quit").catch(()=>0)!==false){gone=true;closed("The charger is closed","Prices stay as they are. Open it again when you want newer ones.")}}
-draw();setInterval(draw,2000)
-</script></html>
+const key="{{KEY}}",S={app:"home",page:"status",tab:"all",set:""},$=i=>document.getElementById(i)
+let v,run,gone="",drawn={}
+// h("div.cls",{..},children): builds, never parses, so no text from outside can be more than text
+function h(t,o,...c){const[n,...k]=t.split("."),e=document.createElement(n);if(k.length)e.className=k.join(" ");for(const[a,x]of Object.entries(o||{})){if(x==null||x===false)continue;if(a=="on")e.onclick=x;else if(a=="style")e.style.cssText=x;else if(a in e&&a!="list")e[a]=x;else e.setAttribute(a,x)}for(const x of c.flat(9))if(x!=null&&x!==false)e.append(x);return e}
+function svg(d,s,w){const n="http://www.w3.org/2000/svg",e=document.createElementNS(n,"svg");for(const[k,x]of Object.entries({width:s,height:s,viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":w||2,"stroke-linecap":"round","aria-hidden":"true"}))e.setAttribute(k,x);const p=document.createElementNS(n,"path");p.setAttribute("d",d);e.append(p);return e}
+const HASH="M10 3L8 21M16 3l-2 18M4 8.5h17M3 15.5h17",PLUG="M12 3v8M7 6.3a8 8 0 1 0 10 0",GEAR="M12 8.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.900l-2.1 2.1M7 17l-2.1 2.1",CROSS="M5 5l14 14M19 5L5 19"
+const img=(n,s)=>h("img",{src:"/art/"+n+".png",alt:"",width:s,height:s})
+const now=()=>Date.now()/1000,clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}),day=t=>new Date(t*1000).toDateString()==new Date().toDateString()?"Today at "+clock(t):new Date(t*1000).toLocaleDateString([],{month:"short",day:"numeric"})+", "+clock(t)
+const many=(n,w)=>n.toLocaleString("en-US")+" "+w+(n==1?"":"s"),big=s=>s?s[0].toUpperCase()+s.slice(1):"",inn=t=>{const m=Math.round((t-now())/60);return m<1?"In a moment":m<90?"In "+many(m,"minute"):"In "+many(Math.round(m/60),"hour")}
+const G="#43a25a",Y="#e0a32e",R="#d83a42",X="#7d7e87"
+const N={home:"Phone Charger",market:"Market",logs:"Logs"},C={market:"#3ecf96",logs:"#ff8d61"}
+const go=(app,page)=>()=>{S.app=app;S.page=page||"status";draw(true)}
+async function post(p,b){let r;try{r=await fetch(p,{method:"POST",headers:{"X-Key":key},body:JSON.stringify(b||{})})}catch{return"The charger isn't running."}const t=r.ok?"":big((await r.text()).trim())+".";await look();return t}
+const set=b=>()=>post("/set",b)
+const B=(t,k,on)=>h("button.b"+(k?"."+k:""),{on},t)
+// how each addon is doing: a color, a line, and whether it needs the player
+function how(a){const l=v.Logs
+if(a=="market"){if(v.Off)return[X,"Off"];if(v.State=="choose")return[Y,"Which auction house is yours?",1];if(v.WriteErr)return[R,"Can't reach your game",1];if(v.Paused)return[X,"Paused"];if(v.State)return[Y,big(v.Why)];return[G,v.Busy?v.Doing||"Getting prices":"Ready"]}
+if(l.Off)return[X,"Off"];if(!l.On)return[Y,"New, waiting for you",1];if(!l.Key)return[Y,"Needs an API key",1];if(l.Key=="bad")return[R,"The API key doesn't work any more",1];if(l.WriteErr)return[R,"Can't reach your game",1];if(v.Paused)return[X,"Paused"];if(l.Until)return[Y,l.Why];return[G,l.Doing||"Ready"]}
+const off=a=>a=="market"?v.Off:a=="logs"&&v.Logs.Off
+function msg(at,text,bar,title,line,fields,acts,more){const a=S.app;return h("article.msg",{},img(a,40),h("div",{},h("div.who",{},h("b",{style:"color:"+C[a]},N[a]),h("span.tag",{},"ADDON"),h("span.small",{},at)),h("div",{},text),
+title?h("div.emb",{style:"border-left-color:"+bar},h("h2",{},title),line?h("p",{},line):null,fields?h("div.fields",{},fields.filter(Boolean).map(([k,x])=>h("div",{},h("b",{},k),h("span",{},x)))):null):null,more||null,acts?h("div.acts",{},acts):null))}
+const logMsgs=l=>(l&&l.length?l:[{At:0,Text:"Nothing yet."}]).map(n=>msg(n.At?day(n.At):"",n.Text))
+const offMsg=()=>msg("","I'm turned off, so I don't go online. The game keeps the data it has.",0,0,0,0,[B("Turn on","go",set(S.app=="market"?{off:false}:{logsOff:false}))])
+function market(p){const h1=how("market")
+if(p=="log")return logMsgs(v.Log);if(v.Off)return offMsg()
+if(p=="connection")return msg("","This is where I get my data.",G,"Data by Umbral Market","One request an hour. They ask addons not to do more.",[["Address","umbralmarket.com"],["How often","Once an hour"],["API key","Not needed"],["Writes to","WoWMobile_MarketData"]])
+if(p=="auction-house"||v.State=="choose"){const auto=v.Follow&&v.Covered,sel=(n,k,o)=>h("select",{"aria-label":n,id:"s-"+k,disabled:auto,onchange:()=>{const q={};for(const x of["region","ruleset","faction"])q[x]=$("s-"+x).value;if(q.region&&q.ruleset&&q.faction)post("/set",{...q,follow:false})}},h("option",{value:""},n),o.map(([i,t])=>h("option",{value:i,selected:v[k[0].toUpperCase()+k.slice(1)]==i},t)))
+return msg("",v.State=="choose"?"Which auction house is yours? Play a character and log out once, and I'll see it. Or pick it here.":auto?"I'm following the character you played last.":"I'm using the auction house you picked.",h1[0],v.House||"Not known yet",auto?"Changes by itself when you play somewhere else.":"Stays like this whichever character you play.",0,[auto?B("Pick it myself","",set({follow:false})):B("Follow my character","main",set({follow:true}))],h("div.picks",{},sel("Region","region",[["us","US"],["eu","EU"]]),sel("Ruleset","ruleset",[["pvp","PvP"],["normal","Normal"],["rp","Roleplay"],["rppvp","Roleplay PvP"]]),sel("Faction","faction",[["alliance","Alliance"],["horde","Horde"],["neutral","Blackwater"]])))}
+return msg(v.Log&&v.Log[0]?day(v.Log[0].At):"",v.WriteErr?big(v.WriteErr)+".":v.State?big(v.Why)+". I'll try again by myself.":v.Busy?"Getting prices.":"Everything is set up. You don't have to do anything.",h1[0],"Market","Auction house prices for your phone.",[["Addon",v.Market?"Installed":"Not in your AddOns folder"],["Auction house",v.House],["Newest data",v.Prices?day(v.Prices):"None yet"],["Next check",v.Paused?"Paused":v.Busy?"Now":inn(v.Next)],["Items",v.Items.toLocaleString("en-US")]],[B("Change auction house","",go("market","auction-house"))])}
+function logs(p){const l=v.Logs
+if(p=="log")return logMsgs(l.Log);if(l.Off)return offMsg()
+if(!l.On)return msg("","Before I start: is it okay if I go online?",Y,"Logs wants to go online","It only reads this address. Nothing about you is sent except your API key.",[["Address","forever.warcraftlogs.com"],["How often","Every hour, and when you press Get it"],["Needs","An API key"]],[B("Allow","go",set({logsOn:true})),B("Turn off","",set({logsOff:true}))])
+const ok=l.Key&&l.Key!="bad"
+if(p=="api-key"||!ok)return msg("",ok?"The key is saved.":l.Key=="bad"?"Warcraft Logs doesn't accept the key any more.":"Almost there. I need your Warcraft Logs API key.",ok?G:l.Key=="bad"?R:Y,"API key",ok?v.CanBoot?"Kept on this computer. Only your Windows account can read it.":"Kept on this computer.":l.Why&&!l.Key?l.Why:"Paste the client ID and client secret from your Warcraft Logs account.",[["Used for","forever.warcraftlogs.com"],l.Limit&&["Used this hour",Math.round(l.Used)+" of "+l.Limit+" points"]],[B(ok?"Change key":"Add API key",ok?"":"main",keyDlg),ok&&B("Remove key","",()=>post("/dropkey"))])
+if(p=="connection")return msg("","This is where I get my data.",G,"forever.warcraftlogs.com","You allowed this address.",[["How often","Every hour, and when you press Get it"],["API key","Saved"],["Writes to","WoWMobile_LogsData, WoWMobile_LogsNew"]],[B("Stop allowing","red",set({logsOn:false}))])
+const f=[["Addon",l.Addon?"Installed":"Not in your AddOns folder"],["You",l.Me||"Play once with WoW Mobile and log out"],["Players",l.Players],["Guilds",l.Guilds],["Fights",l.Fights],["Timelines",l.Timelines],["Waiting",l.Waiting?many(l.Waiting,"thing"):"Nothing"],["In your AddOns folder",l.Wrote?day(l.Wrote):"Not yet"],l.Limit&&["Used this hour",Math.round(l.Used)+" of "+l.Limit+" points"]]
+return msg("",l.WriteErr?big(l.WriteErr)+".":l.Until?l.Why+". I'll go on "+inn(l.Until).toLowerCase()+".":l.Doing?l.Doing+".":"Everything is set up. Look somebody up on your phone and press Check.",how("logs")[0],"Logs","Warcraft Logs on your phone: any player, any guild.",f)}
+const TOPIC={status:"How it's going",log:"What happened, for when something isn't working","auction-house":"Whose prices you get",connection:"Where the data comes from","api-key":"The key this addon needs"}
+function keyDlg(){const a=h("input.inp",{id:"kid",autocomplete:"off",spellcheck:false,placeholder:"Paste it here"}),b=h("input.inp",{id:"ksec",type:"password",autocomplete:"off",placeholder:"Paste it here"}),say=h("p.note",{role:"status"}),save=h("button.b.main",{type:"submit"},"Save"),close=()=>$("dlg").replaceChildren()
+$("dlg").replaceChildren(h("div.shade",{on:e=>{if(e.target.className=="shade")close()}},h("form.dlg",{role:"dialog","aria-modal":"true","aria-labelledby":"kt",onsubmit:async e=>{e.preventDefault();save.disabled=true;say.className="note";say.textContent="Trying the key...";const t=await post("/key",{ID:a.value,Secret:b.value});save.disabled=false;if(t){say.className="note bad";say.textContent=t}else{close();S.app="logs";S.page="status";S.set="";draw(true)}}},
+h("h2",{id:"kt"},img("logs",32),"Warcraft Logs API key"),h("label",{htmlFor:"kid"},"Client ID"),a,h("label",{htmlFor:"ksec"},"Client secret"),b,h("p.note",{},"Stays on this computer and only goes to warcraftlogs.com. ",h("a",{href:"https://forever.warcraftlogs.com/api/clients",target:"_blank",rel:"noreferrer"},"Where do I find my key?")),say,h("div.two",{},h("button.b",{type:"button",on:close},"Cancel"),save))));a.focus()}
+addEventListener("keydown",e=>{if(e.key=="Escape"){if($("dlg").firstChild)$("dlg").replaceChildren();else if(S.set){S.set="";draw(true)}}})
+function settings(){if(!S.set)return[];const ok=v.Logs.Key&&v.Logs.Key!="bad",say=h("p.note",{role:"status"}),f=h("input.inp",{id:"fold",value:v.AddOns,spellcheck:false}),t=(i,n)=>h("button.ch"+(S.set==i?".on":""),{on:()=>{S.set=i;draw(true)}},n)
+return[h("div.set",{},h("nav",{"aria-label":"Settings"},h("div.cat",{},"Settings"),t("general","General"),t("keys","API keys"),h("div",{style:"height:1px;margin:8px 10px;background:#2c2c31"}),h("button.ch",{style:"color:#ff8a86",on:async()=>{gone="The charger is closed. Your apps keep the data they have.";await post("/quit");draw(true)}},"Quit the charger")),
+h("div.body",{},h("div",{},S.set=="general"?[h("h1",{},"General"),h("label",{htmlFor:"fold"},"AddOns folder"),h("div.folder",{},f,h("button.b",{style:"height:42px",on:async()=>{const e=await post("/set",{addons:f.value});say.className="note "+(e?"bad":"good");say.textContent=e||"Saved."}},"Save")),say,v.CanBoot&&h("div.sw",{},h("div",{},h("b",{},"Start with my computer"),h("span",{},"Your addons are up to date before you log in.")),h("button.tg",{role:"switch","aria-checked":String(v.Boot),"aria-label":"Start with my computer",on:set({boot:!v.Boot})},h("i")))]
+:[h("h1",{},"API keys"),h("div.keyrow",{},img("logs",40),h("div",{},h("b",{},"Logs"),h("span.small",{},ok?"Saved on this computer":"Missing")),B(ok?"Change":"Add",ok?"":"main",keyDlg))])),
+h("button.x",{"aria-label":"Close settings",on:()=>{S.set="";draw(true)}},svg(CROSS,18,3)))]}
+function put(id,force,...c){c=c.flat(9).filter(x=>x);const k=c.map(e=>e.outerHTML||e).join("");if(!force&&drawn[id]===k)return;if(!force&&$(id).contains(document.activeElement)&&/SELECT|INPUT/.test(document.activeElement.tagName))return;drawn[id]=k;const f=document.activeElement&&$(id).contains(document.activeElement)&&[...$(id).querySelectorAll("button")].indexOf(document.activeElement);$(id).replaceChildren(...c);if(f>=0&&f!==false){const b=$(id).querySelectorAll("button")[f];if(b)b.focus()}}
+function draw(force){if(gone||!v){$("mem").replaceChildren();$("side").replaceChildren();$("rail").replaceChildren();$("over").replaceChildren();$("main").replaceChildren(h("div.rows",{},h("p",{style:"padding:40px 20px"},gone||"The charger isn't running. Open it again and this comes back by itself.")));return}
+const a=S.app,need={market:how("market")[2],logs:how("logs")[2]},n=(need.market?1:0)+(need.logs?1:0),A=["market","logs"]
+put("title",0,img(a,16),h("span",{},N[a]))
+put("rail",0,["home",...A].map(i=>h("button.srv"+(a==i?".on":"")+(off(i)?".off":""),{title:N[i],"aria-label":N[i],on:go(i)},img(i,40),need[i]&&h("span.badge",{},"1"))))
+const ch=(p,b)=>h("button.ch"+(S.page==p?".on":"")+(b?".has":""),{on:go(a,p)},svg(HASH,20),p,b&&h("span.badge",{},"1")),on=A.filter(i=>!off(i)&&!how(i)[2]).length
+let fill=0,left="",right="";if(a=="market"){const s=v.Log&&v.Log[0]?v.Log[0].At:0;fill=v.Off||v.Paused||v.State?0:v.Busy?100:Math.min(100,Math.max(3,(now()-s)/(v.Next-s)*100));left=v.Off?"Off":v.Paused?"Paused":v.Busy?"Getting prices":"Next check";right=fill&&!v.Busy?Math.max(1,Math.round((v.Next-now())/60))+" min":""}else if(a=="logs"){const l=v.Logs,w=how("logs");fill=w[2]?l.On?50:4:l.Doing?100:l.Limit?Math.min(100,l.Used/l.Limit*100):0;left=w[2]?"Setup":l.Doing?"Busy":l.Off?"Off":v.Paused?"Paused":"Points this hour";right=w[2]?l.On?"1 step left":"2 steps left":l.Doing?"":l.Limit?Math.round(l.Used)+" / "+l.Limit:""}
+put("side",force,a=="home"?h("div.plain",{},"Phone Charger"):[h("div.pic",{},h("img",{src:"/art/"+a+"-wide.webp",alt:""}),h("b",{},N[a])),h("div.next",{},h("i",{style:"width:"+fill.toFixed(0)+"%"}),h("span",{},left),h("span",{},right))],
+h("div.list",{},a=="home"?[h("div.cat",{},"Your addons"),A.map(i=>h("button.ch",{on:go(i)},h("span.av",{style:"--d:"+how(i)[0]},img(i,32),h("i")),N[i],need[i]&&h("span.badge",{},"1")))]:[h("div.cat",{},"Information"),ch("status",need[a]),ch("log"),h("div.cat",{},"Setup"),ch(a=="market"?"auction-house":"api-key"),ch("connection"),h("div.cat",{},""),h("button.ch",{style:off(a)?"color:#6fd08a":"color:#ff8a86",on:set(a=="market"?{off:!v.Off}:{logsOff:!v.Logs.Off})},off(a)?"Turn on":"Turn off")]),
+h("div.foot",{},h("div.voice",{},h("b",{style:"color:"+(v.Paused?Y:"#4fb869")},v.Paused?"Paused":"Running"),h("div.small",{},v.Paused?"Nothing goes online":"Keeping "+many(on,"addon")+" up to date")),h("div.you",{},h("span.av",{style:"--b:#1c1c20;--d:"+(v.Paused?Y:G)},img("home",32),h("i")),h("div",{},h("b",{},v.Logs.Me||v.Seen||"Nobody yet"),h("span.small",{},v.Logs.Me||v.Seen?"Played last":"Play once and log out")),h("button.ic"+(v.Paused?".red":""),{title:v.Paused?"Go on":"Pause everything","aria-label":v.Paused?"Go on":"Pause everything",on:set({paused:!v.Paused})},svg(PLUG,20,2.3)),h("button.ic",{title:"Settings","aria-label":"Settings",on:()=>{S.set="general";draw(true)}},svg(GEAR,20)))))
+if(a=="home"){const rows=A.filter(i=>S.tab=="all"||need[i]);put("main",force,h("div.top",{},h("h1",{},"Addons"),h("i.dot"),["all","needs"].map(t=>h("button.tab"+(S.tab==t?".on":""),{on:()=>{S.tab=t;draw(true)}},t=="all"?"All":"Needs setup",t=="needs"&&n>0&&h("span.badge",{},n)))),h("div.rows",{},h("div.cat",{style:"border-bottom:1px solid #28282d;padding:0 10px 10px"},rows.length?many(rows.length,"addon"):"Nothing left to set up"),rows.map(i=>h("div.fr",{},h("span.av",{style:"--d:"+how(i)[0]},img(i,40),h("i")),h("div",{},h("b",{},N[i]),h("span",{},how(i)[1])),B(need[i]?"Set up":"Open",need[i]?"main":"",go(i))))));$("mem").hidden=true}
+else{const l=v.Logs,wait=a=="market"&&!v.Off&&v.Wrote>v.Saved&&v.Items>0,made=a=="market"&&v.Made>v.Saved;put("main",force,h("div.top",{},svg(HASH,24,1.8),h("h1",{},S.page),h("i.dot"),h("span",{},TOPIC[S.page])),(wait||made)&&S.page=="status"&&h("div.bar",{role:"status"},h("span",{style:"flex:1 1 auto"},made?"The prices are new to the game":"New prices are ready"),h("span",{},made?"Restart WoW once":"Type /reload in the game")),h("div.feed",{},a=="market"?market(S.page):logs(S.page)))
+const pt=(n,s,d,x)=>h("div.pt",{},h("span.av",{style:"--d:"+d},x,h("i")),h("div",{},h("b",{},n),h("div.small",{},s))),let1=(c,b)=>h("span.let",{style:"background:"+b},c),w=how(a);$("mem").hidden=false
+put("mem",0,h("div.cat",{},"Data source"),a=="market"?pt("Umbral Market",v.Off?"Off":v.Paused?"Paused":v.State&&v.State!="choose"?"Waiting":"Connected",w[0],let1("U","#8a4bd0")):pt("Warcraft Logs",w[2]?w[1]:l.Off?"Off":l.Until?"Waiting":"Connected",w[0],let1("W","#b5472c")),h("div.cat",{},"In your AddOns folder"),pt("WoW Mobile",v.Phone?"Installed":"Missing",v.Phone?G:R,img("home",32)),pt(N[a],(a=="market"?v.Market:l.Addon)?"Installed":"Missing",(a=="market"?v.Market:l.Addon)?G:R,img(a,32)),h("div.cat",{},"Game"),pt("World of Warcraft: Forever",v.Saved?"Last /reload "+day(v.Saved).replace("Today at ",""):"Not seen yet",v.Saved?G:X,let1("W","#2f6ea8")))}
+put("over",force,...settings())}
+async function look(){if(gone)return;let x;try{x=await(await fetch("/state")).json()}catch{const was=v;v=null;if(was!==null)draw(true);return}
+if(run&&run!==x.Run)return location.reload();run=x.Run;const was=v;v=x;if(!was&&S.app=="home"&&how("logs")[2]&&!how("market")[2]){S.app="logs"}draw(!was)}
+look();setInterval(look,1500)
+</script></body></html>
