@@ -15,6 +15,8 @@ published again: every companion gets its own, so never ship a `Data.lua`.
 - When asked to wait it waits, also after a restart. When something fails it tries again later and later.
 - Writes only the addon folder `WoWMobile_MarketData` (about 6 MB). The game loads it when the Market app is opened.
   It reads the starred items and where you play from the phone's saved settings.
+- Its page says where things stand: whose prices, when they came and when it looks next, and whether the game has them yet.
+- Opening a newer version closes an older one that is still running.
 - Its own page (http://127.0.0.1:47616) can only be reached from this computer. Settings are in
   `%AppData%\WoWMobileCompanion`, on a Mac `~/Library/Application Support/WoWMobileCompanion`.
 

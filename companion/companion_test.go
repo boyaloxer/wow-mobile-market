@@ -327,3 +327,45 @@ func TestPageIsPrivate(t *testing.T) {
 		t.Error("settings")
 	}
 }
+
+func TestTellsWhatIsGoingOn(t *testing.T) {
+	f := newFake(t, 50)
+	a := ready(t, f.URL)
+	var doing []string
+	f.answer = func(w http.ResponseWriter, r *http.Request) bool {
+		doing = append(doing, a.view().Doing) // the page can ask in the middle of it
+		return false
+	}
+	a.step()
+	if len(doing) != 5 || doing[1] != "Getting the prices" || a.view().Doing != "" {
+		t.Error(doing)
+	}
+	v := a.view()
+	if v.Phone || v.Market || v.Made == 0 || v.Wrote == 0 || v.Saved == 0 {
+		t.Errorf("%+v", v)
+	}
+	for _, n := range []string{"WoWMobile", "WoWMobile_Market"} {
+		os.MkdirAll(filepath.Join(a.set.AddOns, n), 0o755)
+		os.WriteFile(filepath.Join(a.set.AddOns, n, n+".toc"), nil, 0o644)
+	}
+	if v = a.view(); !v.Phone || !v.Market {
+		t.Error("the addons are there")
+	}
+}
+
+func TestNewVersionTakesOver(t *testing.T) {
+	a := ready(t, "http://127.0.0.1:1")
+	quit := 0
+	s := httptest.NewServer(nil)
+	defer s.Close()
+	s.Config.Handler = a.handler(strings.TrimPrefix(s.URL, "http://"), "ab12", func() { quit++ })
+	if takeOver(s.URL, version) || quit != 0 {
+		t.Error("the same version was thrown out")
+	}
+	if !takeOver(s.URL, "9.0") || quit != 1 {
+		t.Error("an old version stayed")
+	}
+	if newer("0.4", "0.5") || !newer("0.10", "0.9") || !newer("1.0", "0.9") {
+		t.Error("versions")
+	}
+}

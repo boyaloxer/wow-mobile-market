@@ -1,47 +1,113 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>WoW Mobile companion</title>
+<link rel="icon" id="icon" href="data:,">
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0a0b0f;color:#f2f3f7;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
-main{max-width:620px;margin:0 auto;padding:44px 24px 60px}h1{font-size:26px;margin:0 0 4px}h2{font-size:15px;color:#9a9ca8;font-weight:600;margin:34px 0 10px}
-.sub{color:#9a9ca8;margin:0}.card{background:#17191f;border-radius:16px;padding:18px 20px;margin-top:14px}
-.top{display:flex;align-items:center;gap:14px;margin-top:26px}.dot{width:12px;height:12px;border-radius:50%;background:#2bd28a;flex:none}.dot.off{background:#6d6f7a}.dot.bad{background:#ff5c54}
-.top b{font-size:18px;display:block}.top .sub{font-size:14px}.top button{margin-left:auto}
-.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.nums b{display:block;font-size:22px}.nums span{color:#9a9ca8;font-size:13px}
-label{display:block;font-size:14px;color:#9a9ca8;margin:16px 0 6px}label:first-child{margin-top:0}
-input[type=text]{width:100%;background:#24262e;border:1px solid #33353f;color:inherit;border-radius:10px;padding:10px 12px;font:14px "Segoe UI",system-ui,sans-serif}input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid #8b7bff;outline-offset:2px}
-select{width:100%;background:#24262e;border:1px solid #33353f;color:inherit;border-radius:10px;padding:10px 8px;font:14px "Segoe UI",system-ui,sans-serif}.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.three label{margin-top:0}button{background:#7d6bff;color:#fff;border:0;border-radius:10px;padding:9px 16px;font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}button.soft{background:#24262e;color:#f2f3f7}
-.row{display:flex;gap:10px;margin-top:16px;align-items:center}#msg{font-size:14px;color:#9a9ca8}.log{font-size:14px;color:#b9bbc6;white-space:pre-line}a{color:#a99dff}
-.tick{display:flex;gap:12px;align-items:flex-start;color:inherit;font-size:16px;margin:0 0 18px;cursor:pointer}.tick input{width:20px;height:20px;margin:2px 0 0;accent-color:#7d6bff;flex:none}.tick .sub{display:block;font-size:14px}select:disabled{opacity:.5}
+:root{color-scheme:dark;--sub:#a3a5b1;--line:#2a2c35;--good:#2bd28a;--warn:#ffb648;--bad:#ff6b63;--accent:#7d6bff}
+*{box-sizing:border-box}body{margin:0;background:#0a0b0f;color:#f2f3f7;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{max-width:620px;margin:0 auto;padding:40px 24px 60px}p{margin:0}.sub{color:var(--sub);font-size:14px}
+.name{color:var(--sub);font-size:14px;font-weight:600}h1{font-size:28px;line-height:1.25;margin:6px 0 4px}h2{font-size:15px;color:var(--sub);font-weight:600;margin:32px 0 10px}
+.card{background:#17191f;border-radius:16px;padding:4px 20px}.pad{padding:18px 20px}
+.step{display:grid;grid-template-columns:26px 1fr;gap:14px;padding:16px 0;border-top:1px solid var(--line)}.step:first-child{border:0}.step b{display:block}
+.mark{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font:700 14px/1 "Segoe UI",system-ui,sans-serif;background:var(--line);color:var(--sub)}
+.mark.good{background:#123a2a;color:var(--good)}.mark.warn{background:#43320f;color:var(--warn)}.mark.bad{background:#47201f;color:var(--bad)}
+.mark.busy{background:none;border:3px solid var(--line);border-top-color:var(--accent);animation:turn .9s linear infinite}@keyframes turn{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.mark.busy{animation:none}}
+code{background:#24262e;border-radius:6px;padding:1px 7px;font:600 14px ui-monospace,Consolas,monospace;color:#f2f3f7}
+.bar{height:4px;border-radius:2px;background:var(--line);margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);border-radius:2px;width:0}
+summary{cursor:pointer;padding:14px 0;font-weight:600}summary .sub{font-weight:400;margin-left:8px}details>div{padding:0 0 18px}
+label{display:block;font-size:14px;color:var(--sub);margin:0 0 6px}
+input[type=text],select{width:100%;background:#24262e;border:1px solid #3b3e4a;color:inherit;border-radius:10px;padding:10px 12px;font:14px "Segoe UI",system-ui,sans-serif}select:disabled{opacity:.5}
+:focus-visible{outline:2px solid #9d90ff;outline-offset:2px}
+.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.folder{display:grid;grid-template-columns:1fr auto;gap:10px}
+.tick{display:flex;gap:12px;align-items:flex-start;color:inherit;font-size:16px;margin:0 0 16px;cursor:pointer}.tick input{width:20px;height:20px;margin:2px 0 0;accent-color:var(--accent);flex:none}.tick .sub{display:block}
+button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}button.soft{background:#24262e;color:#f2f3f7}button:disabled{opacity:.45;cursor:default}
+.said{min-height:21px;margin-top:8px}.said.bad{color:var(--bad)}.said.good{color:var(--good)}
+.log{list-style:none;margin:0;padding:0}.log li{display:grid;grid-template-columns:74px 1fr;gap:12px;font-size:14px;padding:3px 0}.log time{color:var(--sub)}
+.end{display:grid;grid-template-columns:auto 1fr;gap:12px 16px;align-items:center}a{color:#a99dff}
 </style><main>
-<h1>WoW Mobile companion</h1><p class="sub">Keeps the prices in your phone's Market app up to date.</p>
-<div class="top" role="status"><i class="dot" id="dot"></i><div><b id="head">Starting</b><span class="sub" id="line"></span></div><button id="pause" class="soft">Pause</button></div>
-<div class="card nums"><div><b id="items">0</b><span>items with prices</span></div><div><b id="days">0</b><span>days of history</span></div><div><b id="hour">0</b><span>requests this hour</span></div></div>
-<h2>See new prices in the game</h2><div class="card">WoW reads the prices when you open the Market app. While playing, type <b>/reload</b> to get newer ones. The first time, restart WoW completely.</div>
-<h2>Your auction house</h2><div class="card">
-<label class="tick"><input type="checkbox" id="follow"><span><b>Follow my character</b><span class="sub" id="seen"></span></span></label>
+<p class="name">WoW Mobile companion</p>
+<h1 id="head" role="status">Starting</h1><p class="sub" id="line"></p>
+<div class="card" style="margin-top:22px" id="steps">
+<div class="step"><span class="mark" id="m1" aria-hidden="true"></span><div><b id="t1">Your character</b><span class="sub" id="s1"></span></div></div>
+<div class="step"><span class="mark" id="m2" aria-hidden="true"></span><div><b id="t2">Prices</b><span class="sub" id="s2"></span><div class="bar" id="bar"><i></i></div></div></div>
+<div class="step"><span class="mark" id="m3" aria-hidden="true"></span><div><b id="t3">Your game</b><span class="sub" id="s3"></span></div></div>
+</div>
+<div class="card" style="margin-top:14px"><details id="set"><summary>Settings<span class="sub" id="sum"></span></summary><div>
+<label class="tick"><input type="checkbox" id="follow"><span><b>Follow my character</b><span class="sub">Switches by itself to the auction house of the character you played last.</span></span></label>
 <div class="three"><div><label for="region">Region</label><select id="region"><option value="">Choose</option><option value="us">US</option><option value="eu">EU</option></select></div><div><label for="ruleset">Ruleset</label><select id="ruleset"><option value="">Choose</option><option value="normal">Normal</option><option value="pvp">PvP</option><option value="rp">Roleplay</option><option value="rppvp">Roleplay PvP</option></select></div><div><label for="faction">Faction</label><select id="faction"><option value="">Choose</option><option value="alliance">Alliance</option><option value="horde">Horde</option><option value="neutral">Blackwater</option></select></div></div>
-<label for="addons">AddOns folder</label><input type="text" id="addons" spellcheck="false">
-<div class="row"><button id="save">Save</button><span id="msg" role="alert"></span></div></div>
-<h2>Lately</h2><div class="card log" id="log">Nothing yet.</div>
-<p class="sub" style="font-size:14px;margin-top:26px"><a href="https://umbralmarket.com/forever" target="_blank" rel="noreferrer">Data by Umbral Market</a>. You can close this page: the companion keeps running. Open it again to come back here.</p>
-<div class="row"><button id="quit" class="soft">Quit the companion</button></div></main>
+<p class="sub said" id="said1" role="status"></p>
+<label for="addons" style="margin-top:12px">World of Warcraft's AddOns folder</label><div class="folder"><input type="text" id="addons" spellcheck="false"><button id="save" disabled>Save</button></div>
+<p class="sub said" id="said2" role="status"></p>
+</div></details></div>
+<h2>What it did</h2><div class="card pad"><ul class="log" id="log"></ul></div>
+<h2>Keep it running</h2><div class="card pad"><p class="sub" style="margin-bottom:16px">You can close this page, the companion goes on without it. Open the companion again to come back here. After you restart your computer, open it once: it doesn't start by itself.</p>
+<div class="end"><button id="pause" class="soft">Pause</button><span class="sub" id="pauseline"></span><button id="quit" class="soft">Quit</button><span class="sub">Closes the companion. Prices stay as they are until you open it again.</span></div></div>
+<p class="sub" style="margin-top:22px"><a href="https://umbralmarket.com/forever" target="_blank" rel="noreferrer">Data by Umbral Market</a> <span id="ver"></span></p></main>
 <script>
-const key="{{KEY}}",$=i=>document.getElementById(i);let v,dirty=false,gone=false
-const ago=t=>{const m=Math.round((Date.now()/1000-t)/60);return m<1?"just now":m<60?m+" min ago":m<2880?Math.round(m/60)+" h ago":Math.round(m/1440)+" days ago"}
-const inn=t=>{const s=t-Date.now()/1000;return s<5?"now":s<90?"in "+Math.round(s)+" s":s<5400?"in "+Math.round(s/60)+" min":"in "+Math.round(s/3600)+" h"}
-async function draw(){if(gone)return;try{v=await(await fetch("/state")).json()}catch{$("dot").className="dot off";$("head").textContent="Not running";$("line").textContent="Start the companion again.";return}
-const bad=v.WriteErr||v.State&&v.State!="choose";$("dot").className="dot"+(v.Paused||v.State=="choose"?" off":bad?" bad":"")
-$("head").textContent=v.State=="blocked"?"Asked to wait":v.State=="choose"?"Which auction house is yours?":v.Paused?"Paused":v.WriteErr?"Can't write the prices":v.State?"Having trouble":v.Busy?"Getting prices":"Running"
-$("line").textContent=v.State=="choose"?"Play a character with WoW Mobile and log out, or pick it below.":v.State=="blocked"?(v.Why+". It tries again "+inn(v.Next)+"."):v.Paused?"No prices are being read.":v.WriteErr?v.WriteErr:v.State?v.Why+". Next try "+inn(v.Next)+".":v.House+". "+(v.Prices?"Prices from "+ago(v.Prices)+". ":"")+(v.Busy?"This takes a moment.":"Next look "+inn(v.Next)+".")
-$("items").textContent=v.Items.toLocaleString("en-US");$("days").textContent=v.Days;$("hour").textContent=v.Hour;$("pause").textContent=v.Paused?"Go on":"Pause"
-const auto=dirty?$("follow").checked:v.Follow;if(!dirty)$("follow").checked=v.Follow
-$("seen").textContent=!v.Seen?"Not known yet. The game tells it when you log out or type /reload with the WoW Mobile addon on. Until then, pick it here.":v.Covered?"You last played on "+v.Seen+".":"You last played on "+v.Seen+". Umbral Market has no prices for that one."
-for(const i of["region","ruleset","faction"])$(i).disabled=auto&&v.Covered
-if(!dirty)for(const[i,k]of[["region","Region"],["ruleset","Ruleset"],["faction","Faction"],["addons","AddOns"]])$(i).value=v[k]
-$("log").textContent=v.Log&&v.Log.length?v.Log.join("\n"):"Nothing yet."}
-const post=(p,b)=>fetch(p,{method:"POST",headers:{"X-Key":key},body:JSON.stringify(b||{})})
-for(const i of["region","ruleset","faction","addons","follow"])$(i).oninput=()=>{dirty=true;$("msg").textContent="";draw()}
-$("save").onclick=async()=>{const r=await post("/set",{follow:$("follow").checked,region:$("region").value,ruleset:$("ruleset").value,faction:$("faction").value,addons:$("addons").value});if(r.ok){dirty=false;$("msg").textContent="Saved."}else $("msg").textContent=(await r.text()).trim();draw()}
-$("pause").onclick=async()=>{await post("/set",{paused:!v.Paused});draw()}
-$("quit").onclick=async()=>{await post("/quit");gone=true;$("dot").className="dot off";$("head").textContent="Closed";$("line").textContent="Start the companion again when you need it."}
-draw();setInterval(draw,3000)
+const key="{{KEY}}",$=i=>document.getElementById(i),put=(i,t)=>{const e=$(i);if(e.textContent!==t)e.textContent=t}
+let v,run,typing=false,gone=false,shown=false
+const now=()=>Date.now()/1000,big=s=>s.charAt(0).toUpperCase()+s.slice(1),clock=t=>new Date(t*1000).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"})
+const many=(n,w)=>n.toLocaleString("en-US")+" "+w+(n==1?"":"s")
+const ago=t=>{const m=Math.round((now()-t)/60);return m<1?"just now":m<60?many(m,"minute")+" ago":m<2880?many(Math.round(m/60),"hour")+" ago":Math.round(m/1440)+" days ago"}
+const inn=t=>{const s=t-now();return s<45?"in a moment":s<5400?"in about "+many(Math.max(1,Math.round(s/60)),"minute"):"in about "+many(Math.round(s/3600),"hour")}
+const mark=(n,how)=>{const e=$("m"+n);e.className="mark "+how;put("m"+n,{good:"✓",warn:"!",bad:"!",busy:"",wait:"•"}[how])}
+const step=(n,how,title,text)=>{mark(n,how);put("t"+n,title);put("s"+n,text)}
+function command(id,parts){const e=$(id),s=parts.join("|");if(e.dataset.s===s)return;e.dataset.s=s;e.replaceChildren(...parts.map(p=>{if(p[0]!="/")return p;const c=document.createElement("code");c.textContent=p;return c}))}
+function face(how,head,line){put("head",head);put("line",line);const c={good:"#2bd28a",warn:"#ffb648",bad:"#ff6b63",busy:"#7d6bff",off:"#6d6f7a"}[how]
+document.title=head+" · WoW Mobile companion";const i="data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="'+c+'"/></svg>');if($("icon").href!==i)$("icon").href=i}
+function closed(head,line){face("off",head,line);$("steps").style.opacity=.4;for(const b of document.querySelectorAll("button,input,select"))b.disabled=true}
+async function draw(){if(gone)return
+try{v=await(await fetch("/state")).json()}catch{shown=true;closed("The companion isn't running","Open it again and this page comes back by itself.");return}
+if(shown||run&&run!==v.Run){location.reload();return}
+run=v.Run
+const s=v.State,wait=v.Wrote>v.Saved,addon=v.Phone&&v.Market
+// 1: whose prices
+if(s=="choose")step(1,"warn","Which auction house is yours?","Play a character with WoW Mobile and log out, and the companion sees it. Or pick it in the settings below.")
+else if(v.Follow&&v.Seen&&!v.Covered)step(1,"warn","No prices for your character","You last played on "+v.Seen+". Umbral Market doesn't have that auction house, so these stay on "+v.House+".")
+else step(1,"good",v.House,!v.Follow?"Picked by you in the settings.":v.Seen?"The auction house of the character you played last.":"Picked by you. After you log out once with WoW Mobile, it follows your character.")
+// 2: from Umbral Market
+$("bar").hidden=true
+const have=v.Items?many(v.Items,"item")+" and "+many(v.Days,"day")+" of history. Published "+clock(v.Prices)+", "+ago(v.Prices)+".":"No prices yet."
+if(v.Busy)step(2,"busy",v.Doing||"Getting prices","This takes a few seconds.")
+else if(s=="choose")step(2,"wait","Prices","They come as soon as the auction house is known.")
+else if(s=="blocked")step(2,"warn","Taking a break",v.Why+". It tries again "+inn(v.Next)+". "+have)
+else if(v.Paused)step(2,"wait","Paused",have+" It doesn't look for newer ones.")
+else if(s)step(2,"bad","Couldn't get new prices",big(v.Why)+". It tries again "+inn(v.Next)+". "+have)
+else{step(2,"good","Prices are in",have+" Blizzard publishes new ones about once an hour. Next look "+inn(v.Next)+".")
+const last=v.Log&&v.Log[0]?v.Log[0].At:0;if(last&&v.Next>last){$("bar").hidden=false;$("bar").firstChild.style.width=Math.min(100,Math.max(0,(now()-last)/(v.Next-last)*100))+"%"}}
+// 3: in the game
+const data=v.Wrote>0&&v.Items>0
+if(v.WriteErr)step(3,"bad","Can't reach your game",big(v.WriteErr)+". Check the folder in the settings.")
+else if(!addon)step(3,"warn",v.Phone?"The Market addon is missing":v.Market?"The WoW Mobile addon is missing":"WoW Mobile isn't installed here","It should be in the AddOns folder. Install it, or check the folder in the settings.")
+else if(!data)step(3,"wait","Your game","Gets the prices as soon as they are in.")
+else if(v.Made>v.Saved){mark(3,"warn");put("t3","Restart WoW once");command("s3",["The prices are new to the game, so this first time it has to start again completely. After that, ","/reload"," is enough."])}
+else if(wait){mark(3,"warn");put("t3","Newer prices are waiting");command("s3",["Type ","/reload"," in the game to load them. If you aren't playing, they load when you log in."])}
+else{mark(3,"good");put("t3","Your game has the newest prices");command("s3",["Nothing newer came in since your last ","/reload"," or logout at "+clock(v.Saved)+"."])}
+if(!$("s3").querySelector("code"))delete $("s3").dataset.s
+// in one sentence
+if(s=="choose")face("warn","Almost ready","The companion only needs to know your auction house.")
+else if(v.WriteErr||!addon)face("bad",$("t3").textContent,v.WriteErr?"The prices can't get into WoW.":"Without it, the prices can't be shown in the game.")
+else if(v.Busy)face("busy","Getting prices","You don't have to do anything.")
+else if(s=="blocked"||s)face(s=="blocked"?"warn":"bad","No new prices right now","It keeps trying by itself."+(v.Items?" The ones you have still work.":""))
+else if(v.Paused)face("off","Paused","Press Go on, at the bottom, to get prices again.")
+else if(v.Made>v.Saved)face("warn","Restart WoW to see the prices","Only this first time.")
+else if(wait)face("warn","New prices are ready","Type /reload in the game to see them.")
+else if(v.Follow&&v.Seen&&!v.Covered)face("warn","No prices for your character","The companion keeps "+v.House+" up to date instead.")
+else face("good","All up to date","The companion works by itself. You can close this page.")
+// settings
+const auto=v.Follow&&v.Covered;$("follow").checked=v.Follow
+for(const[i,k]of[["region","Region"],["ruleset","Ruleset"],["faction","Faction"]]){const e=$(i);e.disabled=auto;if(e!==document.activeElement&&(v.House||auto))e.value=v[k]}
+if(!typing)$("addons").value=v.AddOns
+put("sum",v.House?v.House+(auto?", follows your character":""):"");if((s=="choose"||v.WriteErr)&&!$("set").dataset.auto){$("set").open=true;$("set").dataset.auto=1}
+put("pause",v.Paused?"Go on":"Pause");put("pauseline",v.Paused?"Starts getting prices again.":"Stops getting prices until you press it again.");put("ver","· Version "+v.Version)
+const l=(v.Log||[]).map(n=>n.At+n.Text).join();if($("log").dataset.l!==l){$("log").dataset.l=l;$("log").replaceChildren(...(v.Log&&v.Log.length?v.Log:[{Text:"Nothing yet."}]).map(n=>{const i=document.createElement("li"),t=document.createElement("time"),x=document.createElement("span");t.textContent=n.At?clock(n.At):"";x.textContent=n.Text;i.append(t,x);return i}))}}
+function said(n,ok,text){const e=$("said"+n);e.className="sub said "+(ok?"good":"bad");e.textContent=text;clearTimeout(e.t);if(ok)e.t=setTimeout(()=>e.textContent="",5000)}
+async function post(p,b,n,done){let r;try{r=await fetch(p,{method:"POST",headers:{"X-Key":key},body:JSON.stringify(b||{})})}catch{if(n)said(n,false,"The companion isn't running.");return false}
+if(r.ok){if(n)said(n,true,done)}else if(n)said(n,false,big((await r.text()).trim())+".");await draw();return r.ok}
+$("follow").onchange=()=>post("/set",{follow:$("follow").checked},1,$("follow").checked?"It follows your character.":"Pick the auction house here.")
+for(const i of["region","ruleset","faction"])$(i).onchange=()=>{const h={region:$("region").value,ruleset:$("ruleset").value,faction:$("faction").value};if(h.region&&h.ruleset&&h.faction)post("/set",h,1,"Saved. Getting its prices now.");else said(1,true,"Now pick the rest.")}
+$("addons").oninput=()=>{typing=true;$("save").disabled=false;$("said2").textContent=""}
+$("save").onclick=async()=>{if(await post("/set",{addons:$("addons").value},2,"Saved. The prices go there now.")){typing=false;$("save").disabled=true}}
+$("pause").onclick=()=>post("/set",{paused:!v.Paused})
+$("quit").onclick=async()=>{if(await post("/quit").catch(()=>0)!==false){gone=true;closed("The companion is closed","Prices stay as they are. Open it again when you want newer ones.")}}
+draw();setInterval(draw,2000)
 </script></html>

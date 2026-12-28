@@ -104,7 +104,7 @@ func (s *store) takeItems(a *itemsAnswer, updated int64) error {
 		items[int(id)] = it
 	}
 	if len(items) < 100 && len(items) < len(s.Items)/2 || len(items) == 0 {
-		return errors.New("the answer holds almost no items")
+		return errors.New("Umbral Market sent almost no items")
 	}
 	s.Items = items
 	if updated > s.Updated {
@@ -163,7 +163,7 @@ func (s *store) takeHistory(a *historyAnswer) error {
 		return err
 	}
 	if len(a.Days) == 0 || len(a.Days) > 400 || len(a.Items) == 0 {
-		return errors.New("the history came empty")
+		return errors.New("Umbral Market sent an empty history")
 	}
 	daily := map[int][]day{}
 	for key, rows := range a.Items {
@@ -203,7 +203,7 @@ func (s *store) takeFine(id int, a *pointsAnswer) error {
 
 func (s *store) takeRecipes(a *recipesAnswer) error {
 	if len(a.Recipes) == 0 {
-		return errors.New("the recipes came empty")
+		return errors.New("Umbral Market sent no recipes")
 	}
 	s.Recipes = nil
 	for _, r := range a.Recipes {
@@ -387,7 +387,7 @@ func (s *store) lua(h house) []byte {
 
 func (s *store) export(addons string, h house) error {
 	if st, err := os.Stat(addons); err != nil || !st.IsDir() || !strings.EqualFold(filepath.Base(addons), "AddOns") {
-		return fmt.Errorf("the AddOns folder isn't there: %s", addons)
+		return fmt.Errorf("there is no AddOns folder at %s", addons)
 	}
 	dir := filepath.Join(addons, dataAddon)
 	if err := os.MkdirAll(dir, 0o755); err != nil {

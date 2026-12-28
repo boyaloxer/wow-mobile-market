@@ -36,7 +36,7 @@ func newSite(base string) *site {
 	home, _ := url.Parse(base)
 	return &site{base: base, count: func() {}, client: &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if r.URL.Host != home.Host || r.URL.Scheme != home.Scheme || len(via) > 3 {
-			return errors.New("we were sent to another address")
+			return errors.New("Umbral Market sent the companion to another address")
 		}
 		return nil
 	}}}
@@ -63,12 +63,12 @@ func (s *site) get(path string, into any) error {
 		if n, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && n > 0 {
 			wait = max(wait, min(time.Duration(n)*time.Second, 7*24*time.Hour))
 		}
-		return &blocked{fmt.Sprintf("Umbral Market asked us to wait (%d)", res.StatusCode), wait}
+		return &blocked{fmt.Sprintf("Umbral Market asked the companion to wait (%d)", res.StatusCode), wait}
 	case res.StatusCode != 200:
 		return fmt.Errorf("Umbral Market answered %d", res.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 128<<20)).Decode(into); err != nil {
-		return errors.New("the answer couldn't be read")
+		return errors.New("Umbral Market's answer couldn't be read")
 	}
 	return nil
 }
@@ -111,7 +111,7 @@ func columns(fields []string, need ...string) (map[string]int, error) {
 	}
 	for _, n := range need {
 		if _, ok := at[n]; !ok {
-			return nil, fmt.Errorf("the answer has changed: no %s", n)
+			return nil, fmt.Errorf("Umbral Market's answer has changed (no %s): the companion needs an update", n)
 		}
 	}
 	return at, nil

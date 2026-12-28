@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	mrand "math/rand"
 	"net"
@@ -16,12 +17,13 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
 )
 
-const version = "0.4"
+const version = "0.5"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -53,31 +55,44 @@ type settings struct {
 	Follow bool  // the house of the character played last
 	AddOns string
 	Paused bool
+	Made   int64 // when the prices' addon first came into the AddOns folder: the game sees it after a restart
 	Until  int64 // we were asked to stay away until then
 }
 
 type app struct {
 	sync.Mutex
-	dir      string
-	set      settings
-	store    *store
-	site     *site
-	state    string // for the page: "", "blocked", "trouble"
-	why      string
-	busy     bool
-	next     time.Time
-	last     time.Time // the last round
-	fails    int
-	reads    []time.Time
-	log      []string
-	wrote    time.Time
+	dir   string
+	set   settings
+	store *store
+	site  *site
+	state string // for the page: "", "blocked", "trouble"
+	why   string
+	busy  bool
+	doing string // what it is busy with
+	next  time.Time
+	last  time.Time // the last round
+	fails int
+	reads []time.Time
+	log   []note
+
 	writeErr string
 	wake     chan struct{}
-	seen     house // where the last character plays, as the game wrote it down
+	runID    string // another one after each start: an open page then loads itself again
+	seen     house  // where the last character plays, as the game wrote it down
 }
 
+type note struct {
+	At   int64
+	Text string
+}
+
+func (a *app) tell(what string) { // the page shows it at once
+	a.Lock()
+	a.doing = what
+	a.Unlock()
+}
 func (a *app) say(f string, v ...any) {
-	a.log = append([]string{time.Now().Format("15:04") + "  " + fmt.Sprintf(f, v...)}, a.log...)
+	a.log = append([]note{{time.Now().Unix(), fmt.Sprintf(f, v...)}}, a.log...)
 	if len(a.log) > 12 {
 		a.log = a.log[:12]
 	}
@@ -121,6 +136,7 @@ func (a *app) follow() bool {
 // recipes once a week, and the last week by the hour for starred items (once, and again only after a gap).
 func (a *app) round(h house, s *store, stars []int) (string, error) {
 	now := time.Now().Unix()
+	a.tell("Asking for newer prices")
 	var hs housesAnswer
 	if err := a.site.get("/houses?region="+h.Region, &hs); err != nil {
 		return "", err
@@ -132,14 +148,15 @@ func (a *app) round(h house, s *store, stars []int) (string, error) {
 		}
 	}
 	if set == "" || id == 0 {
-		return "", errors.New("Umbral Market doesn't list this auction house now")
+		return "", errors.New("Umbral Market has no prices for this auction house right now")
 	}
 	if hs.Updated <= 0 || hs.Updated > now+3600 {
 		hs.Updated = now
 	}
-	text := "No newer prices yet"
+	text := "Looked: no newer prices yet"
 	if hs.Updated > s.Updated || len(s.Items) == 0 {
 		gap := hs.Updated - s.Updated
+		a.tell("Getting the prices")
 		var it itemsAnswer
 		if err := a.site.get("/items?region="+h.Region+"&set="+url.QueryEscape(set)+"&faction="+h.Faction, &it); err != nil {
 			return "", err
@@ -153,6 +170,7 @@ func (a *app) round(h house, s *store, stars []int) (string, error) {
 		}
 	}
 	if now-s.DailyAt > 20*3600 {
+		a.tell("Getting the price history")
 		var hi historyAnswer
 		if err := a.site.get(fmt.Sprintf("/history?region=%s&house=%d", h.Region, id), &hi); err != nil {
 			return "", err
@@ -163,6 +181,7 @@ func (a *app) round(h house, s *store, stars []int) (string, error) {
 		text += fmt.Sprintf(", %d days of history", len(s.Days))
 	}
 	if now-s.RecipAt > 7*86400 {
+		a.tell("Getting the recipes")
 		var r recipesAnswer
 		if err := a.site.get("/recipes", &r); err != nil {
 			return "", err
@@ -177,6 +196,7 @@ func (a *app) round(h house, s *store, stars []int) (string, error) {
 		if s.Items[star] == nil || s.FineAt[star] > 0 {
 			continue
 		}
+		a.tell("Getting your starred items, hour by hour")
 		time.Sleep(a.pause())
 		var p pointsAnswer
 		if err := a.site.get(fmt.Sprintf("/history/%d?region=%s&house=%d&period=7d", star, h.Region, id), &p); err != nil {
@@ -212,7 +232,7 @@ func (a *app) step() time.Duration {
 	if left := time.Until(time.Unix(a.set.Until, 0)); left > 0 { // also after the companion was closed and started again
 		a.state = "blocked"
 		if a.why == "" {
-			a.why = "Umbral Market asked us to wait"
+			a.why = "Umbral Market asked the companion to wait"
 		}
 		a.Unlock()
 		return left
@@ -236,7 +256,7 @@ func (a *app) step() time.Duration {
 	text, err := a.round(h, s, stars) // only this goroutine touches a store's insides, the page gets counts taken below
 	a.Lock()
 	defer a.Unlock()
-	a.busy, a.last = false, time.Now()
+	a.busy, a.doing, a.last = false, "", time.Now()
 	if h != a.set.House { // changed meanwhile: start on the new one
 		return time.Second
 	}
@@ -253,7 +273,7 @@ func (a *app) step() time.Duration {
 	if err != nil {
 		a.fails++
 		a.why = err.Error()
-		a.say("Didn't work: %v", err)
+		a.say("That didn't work: %v", err)
 		var b *blocked
 		if errors.As(err, &b) {
 			a.state = "blocked"
@@ -272,11 +292,16 @@ func (a *app) step() time.Duration {
 }
 
 func (a *app) export() {
+	_, had := os.Stat(filepath.Join(a.set.AddOns, dataAddon))
 	if err := a.store.export(a.set.AddOns, a.set.House); err != nil {
 		a.writeErr = err.Error()
 		return
 	}
-	a.writeErr, a.wrote = "", time.Now()
+	a.writeErr = ""
+	if had != nil {
+		a.set.Made = time.Now().Unix()
+		a.saveSettings()
+	}
 }
 
 func (a *app) run() {
@@ -353,11 +378,13 @@ func newApp(dir, base string) *app {
 
 // ---- the page in the browser: only this computer can reach it, and only our own page can change anything
 type view struct {
-	Version, State, Why, Region, Ruleset, Faction, AddOns, WriteErr, House, Seen string
-	Items, Days, Hour                                                            int
-	Paused, Busy, Follow, Covered                                                bool
-	Prices, Next                                                                 int64
-	Log                                                                          []string
+	Version, State, Why, Region, Ruleset, Faction, AddOns, WriteErr, House, Seen, Doing, Run string
+	Items, Days, Hour                                                                        int
+	Paused, Busy, Follow, Covered                                                            bool
+	Prices, Next                                                                             int64
+	Log                                                                                      []note
+	Phone, Market                                                                            bool  // are the two addons there
+	Wrote, Saved, Made                                                                       int64 // when the prices were written, when the game last saved (logout or /reload), when their addon was made
 }
 
 // numbers for the page, taken while the store is at rest
@@ -374,9 +401,21 @@ func (a *app) view() view {
 	a.Lock()
 	defer a.Unlock()
 	v := view{Version: version, State: a.state, Why: a.why, Region: a.set.House.Region, Ruleset: a.set.House.Ruleset, Faction: a.set.House.Faction, AddOns: a.set.AddOns, WriteErr: a.writeErr,
-		Paused: a.set.Paused, Busy: a.busy, Next: a.next.Unix(), Log: append([]string{}, a.log...), Items: counts.items, Days: counts.days, Prices: counts.updated, Follow: a.set.Follow, Covered: a.seen.valid()}
+		Paused: a.set.Paused, Busy: a.busy, Next: a.next.Unix(), Log: append([]note{}, a.log...), Items: counts.items, Days: counts.days, Prices: counts.updated, Follow: a.set.Follow, Covered: a.seen.valid()}
 	if a.set.House.valid() {
 		v.House = a.set.House.name()
+	}
+	v.Doing, v.Run, v.Made = a.doing, a.runID, a.set.Made
+	when := func(path ...string) int64 {
+		if st, err := os.Stat(filepath.Join(path...)); err == nil {
+			return st.ModTime().Unix()
+		}
+		return 0
+	}
+	v.Phone, v.Market = when(a.set.AddOns, "WoWMobile", "WoWMobile.toc") > 0, when(a.set.AddOns, "WoWMobile_Market", "WoWMobile_Market.toc") > 0
+	v.Wrote = when(a.set.AddOns, dataAddon, "Data.lua")
+	for _, f := range phoneData(a.set.AddOns) {
+		v.Saved = max(v.Saved, when(f))
 	}
 	if a.seen != (house{}) {
 		v.Seen = a.seen.name()
@@ -433,7 +472,7 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'self'; frame-ancestors 'none'")
 		fmt.Fprint(w, strings.Replace(pageHTML, "{{KEY}}", key, 1))
 	})
 	m.HandleFunc("GET /state", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(a.view()) })
@@ -472,6 +511,45 @@ func (a *app) nudgeIfDue(before house) {
 	}
 }
 
+func newer(a, b string) bool { // is version a newer than b
+	var a1, a2, b1, b2 int
+	fmt.Sscanf(a, "%d.%d", &a1, &a2)
+	fmt.Sscanf(b, "%d.%d", &b1, &b2)
+	return a1 > b1 || a1 == b1 && a2 > b2
+}
+
+var keyIn = regexp.MustCompile(`key="([0-9a-f]+)"`)
+
+// asks an older companion that is still running to quit, so opening a new version is all it takes to update
+func takeOver(at, mine string) bool {
+	c := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{}} // (never through a proxy)
+	read := func(path string) []byte {
+		res, err := c.Get(at + path)
+		if err != nil {
+			return nil
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		return b
+	}
+	var old struct{ Version string }
+	if json.Unmarshal(read("/state"), &old) != nil || old.Version == "" || !newer(mine, old.Version) {
+		return false
+	}
+	k := keyIn.FindSubmatch(read("/"))
+	if k == nil {
+		return false
+	}
+	q, _ := http.NewRequest("POST", at+"/quit", nil)
+	q.Header.Set("X-Key", string(k[1]))
+	res, err := c.Do(q)
+	if err != nil {
+		return false
+	}
+	res.Body.Close()
+	return res.StatusCode == 200
+}
+
 func main() {
 	if standAlone() {
 		return
@@ -482,6 +560,12 @@ func main() {
 	}
 	addr := "127.0.0.1:" + port
 	l, err := net.Listen("tcp", addr)
+	if err != nil && takeOver("http://"+addr, version) { // an older version made room
+		for i := 0; i < 30 && err != nil; i++ {
+			time.Sleep(200 * time.Millisecond)
+			l, err = net.Listen("tcp", addr)
+		}
+	}
 	if err != nil { // it is running already: show it
 		openBrowser("http://" + addr)
 		return
@@ -493,6 +577,7 @@ func main() {
 	k := make([]byte, 16)
 	rand.Read(k)
 	a := newApp(dir, home)
+	a.runID = fmt.Sprint(time.Now().UnixNano())
 	go a.run()
 	openBrowser("http://" + addr)
 	log.Fatal(http.Serve(l, a.handler(addr, hex.EncodeToString(k), func() {
