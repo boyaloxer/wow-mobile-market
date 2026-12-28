@@ -64,7 +64,8 @@ type logs struct {
 	me      person
 	saved   int64 // when the game last wrote
 	tries   map[string]int
-	log     []note
+	idle    bool // told that there is nothing left to do
+	half    int  // the hour in which half of the points were used
 	wrote   time.Time
 	dirty   bool
 	badDisk string
@@ -103,12 +104,7 @@ func newLogs(a *app, base string) *logs {
 	return l
 }
 
-func (l *logs) say(f string, v ...any) {
-	l.log = append([]note{{time.Now().Unix(), fmt.Sprintf(f, v...)}}, l.log...)
-	if len(l.log) > 40 {
-		l.log = l.log[:40]
-	}
-}
+func (l *logs) say(kind, f string, v ...any) { l.a.j.add("logs", kind, f, v...) }
 
 var clientID = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f-]{20,}$`)
 
@@ -121,6 +117,7 @@ func (l *logs) setKey(id, secret string) error {
 	w := newWcl(l.w.base)
 	w.id, w.secret = id, secret
 	if _, err := w.ask(`{ worldData { zones { id } } }`, nil); err != nil {
+		l.say("bad", "Tried a new key: %s.", err)
 		if err == errKey {
 			if !clientID.MatchString(id) {
 				return errors.New("Warcraft Logs didn't accept this. The client ID is a long code with dashes, not the name, and the old V1 key doesn't work here")
@@ -145,7 +142,7 @@ func (l *logs) setKey(id, secret string) error {
 	}
 	l.Lock()
 	l.w, l.key, l.why, l.until = w, "ok", "", time.Time{}
-	l.say("The key works.")
+	l.say("ok", "The key works. It is saved on this computer.")
 	l.Unlock()
 	l.nudge()
 	return nil
@@ -154,7 +151,7 @@ func (l *logs) dropKey() {
 	os.Remove(l.keyFile)
 	l.Lock()
 	l.w, l.key, l.why = newWcl(l.w.base), "", ""
-	l.say("The key was removed.")
+	l.say("info", "The key was removed.")
 	l.Unlock()
 }
 func (l *logs) nudge() {
@@ -185,6 +182,7 @@ func (l *logs) listen(addons string) {
 	if root == nil { // still being written
 		return
 	}
+	first := l.saved == 0
 	l.saved = last
 	var wishes []wish
 	asked, _ := dig(root, "apps", "logs", "ask").(obj)
@@ -196,8 +194,11 @@ func (l *logs) listen(addons string) {
 	}
 	sort.Slice(wishes, func(i, j int) bool { return wishes[i].at < wishes[j].at })
 	l.wishes = wishes
-	if n := l.waiting(); n > 0 {
-		l.say("The phone asked for %s.", many(n, "thing"))
+	names := []string{}
+	for _, w := range wishes {
+		if l.open(w) {
+			names = append(names, or(w.label, w.key).(string))
+		}
 	}
 	sv := dig(root, "server")
 	me := person{str(sv, "name"), str(sv, "region"), map[string]string{"pvp": "pvp", "normal": "normal", "rp": "roleplay", "rppvp": "roleplay-pvp"}[str(sv, "ruleset")]}
@@ -208,6 +209,20 @@ func (l *logs) listen(addons string) {
 	}
 	if me.name != "" && me.region != "" && me.server != "" && me != l.me {
 		l.me = me
+	}
+	who := ""
+	if l.me.name != "" {
+		who = " Playing " + l.me.name + ", " + strings.ToUpper(l.me.region) + " " + map[string]string{"pvp": "PvP", "normal": "Normal", "roleplay": "Roleplay", "roleplay-pvp": "Roleplay PvP"}[l.me.server] + "."
+	}
+	if first {
+		l.say("game", "Found the game's data, last saved at %s.%s", clock(time.Unix(0, last)), who)
+	} else {
+		l.say("game", "The game saved: a /reload or a logout.%s", who)
+	}
+	if n := len(names); n > 5 {
+		l.say("game", "The phone asks for %s and %s.", strings.Join(names[:5], ", "), many(n-5, "more thing"))
+	} else if n > 0 {
+		l.say("game", "The phone asks for %s.", strings.Join(names, ", "))
 	}
 }
 func many(n int, w string) string {
@@ -268,10 +283,10 @@ func (l *logs) next() *job {
 		k := l.s.Chars[l.s.Me]
 		if l.s.Me == "" || old(k, time.Hour) || low(str(k.V, "name")) != low(l.me.name) || str(k.V, "region") != l.me.region || slug(str(k.V, "server")) != l.me.server {
 			if l.tries["me"+l.me.name] < 3 {
-				return &job{name: "Getting " + l.me.name, do: l.getMe}
+				return &job{name: "Getting the page of " + l.me.name, do: l.getMe}
 			}
 		} else if g := num(k.V, "gid"); g > 0 && old(l.s.Guilds[id(g)], time.Hour) && l.tries["g"+id(g)] < 3 {
-			return &job{name: "Getting " + str(k.V, "g"), do: func() error { l.tries["g"+id(g)]++; return l.getGuild("id: "+id(g), 0) }}
+			return &job{name: "Getting the guild " + str(k.V, "g"), do: func() error { l.tries["g"+id(g)]++; return l.getGuild("id: "+id(g), 0) }}
 		}
 	}
 	if used < .65 {
@@ -392,7 +407,7 @@ func (l *logs) wholeGuild(g float64) error {
 			break
 		}
 		if err := l.rankReports(id(g), todo); err != nil {
-			l.say("The rankings of %s will follow: %s.", str(l.s.Guilds[id(g)].V, "name"), err)
+			l.say("warn", "The rankings of %s will follow: %s.", str(l.s.Guilds[id(g)].V, "name"), err)
 			break
 		}
 	}
@@ -541,7 +556,7 @@ func (l *logs) getMe() error {
 	l.tries["me"+l.me.name]++
 	k, err := l.getChar(l.me.name, l.me.server, l.me.region, false)
 	if err == nothing {
-		l.say("%s has nothing public on Warcraft Logs yet.", l.me.name)
+		l.say("warn", "%s has nothing public on Warcraft Logs yet.", l.me.name)
 		l.tries["me"+l.me.name] = 3
 	}
 	if err == nil {
@@ -787,6 +802,7 @@ func (l *logs) step() (more bool) {
 	if l.w.used() > .97 {
 		l.why = "This hour's points for your key are used up"
 		l.until = l.w.reset.Add(5 * time.Second)
+		l.say("warn", "This hour's limit of your key is used up. Going on at %s.", clock(l.until))
 		return false
 	}
 	j := l.next()
@@ -794,26 +810,46 @@ func (l *logs) step() (more bool) {
 		if l.dirty {
 			l.export(addons)
 		}
+		if !l.idle {
+			l.idle = true
+			l.say("info", "Everything is up to date. Your own page is looked at every hour, the rankings every day.")
+		}
 		return false
 	}
+	l.idle = false
+	if h := time.Now().Hour() + 1; l.w.used() >= .5 && l.half != h {
+		l.half = h
+		l.say("info", "Half of this hour's limit is used. From here on only what you ask for, and what is out of date.")
+	}
 	l.doing = j.name
+	began, spent := time.Now(), l.w.points()
 	err := j.do()
+	what, cost := strings.TrimPrefix(j.name, "Getting "), l.w.points()-spent
 	l.doing, l.dirty = "", true
 	var b *blocked
 	switch {
 	case err == nil:
 		l.key, l.why = "ok", ""
+		if cost > 0 { // (less than before: a new hour began)
+			l.say("ok", "Got %s (%s, %.0f points).", what, took(time.Since(began)), max(1, cost))
+		} else {
+			l.say("ok", "Got %s (%s).", what, took(time.Since(began)))
+		}
 	case err == errKey:
 		l.key, l.why = "bad", err.Error()
-		l.say("Warcraft Logs doesn't accept the key any more.")
+		l.say("bad", "Warcraft Logs doesn't accept the key any more.")
 		return false
 	case errors.As(err, &b):
 		l.why, l.until = b.why, time.Now().Add(b.wait)
-		l.say("%s.", b.why)
+		l.say("warn", "%s. Trying again at %s.", b.why, clock(l.until))
 		return false
-	case err != nothing:
+	case err == nothing:
+		if j.wish == nil {
+			l.say("warn", "%s: nothing public on Warcraft Logs.", what)
+		}
+	default:
 		l.why, l.until = err.Error(), time.Now().Add(15*time.Second)
-		l.say("%s: %s.", j.name, err)
+		l.say("bad", "Couldn't get %s: %s. Trying again in 15 seconds.", what, strings.TrimSuffix(err.Error(), "."))
 	}
 	if j.wish != nil {
 		k := j.wish.kind + ":" + j.wish.key
@@ -821,10 +857,9 @@ func (l *logs) step() (more bool) {
 		switch {
 		case err == nil:
 			l.s.Done[k] = &answered{At: max(now(), j.wish.at)}
-			l.say("Got %s.", or(j.wish.label, j.wish.key))
 		case err == nothing || l.tries[k] >= 3:
 			l.s.Done[k] = &answered{At: max(now(), j.wish.at), None: err.Error()}
-			l.say("%s: nothing found.", or(j.wish.label, j.wish.key))
+			l.say("warn", "%s: %s.", what, strings.TrimSuffix(strings.ToLower(err.Error()[:1])+err.Error()[1:], "."))
 		}
 		if l.s.Done[k] != nil {
 			delete(l.tries, k)
@@ -921,14 +956,21 @@ func (l *logs) export(addons string) {
 	if b, err := json.Marshal(l.s); err == nil {
 		writeFile(l.file, b)
 	}
-	err := writeAddon(addons, logsAddon, "Logs data", "Data by Warcraft Logs (warcraftlogs.com), written by the WoW Mobile Phone Charger.", l.lua(logsAddon, 0))
+	all, fresh := l.lua(logsAddon, 0), l.lua(newAddon, l.saved/1e9-5)
+	err := writeAddon(addons, logsAddon, "Logs data", "Data by Warcraft Logs (warcraftlogs.com), written by the WoW Mobile Phone Charger.", all)
 	if err == nil { // what the game can still pick up without a /reload
-		err = writeAddon(addons, newAddon, "Logs data, the newest", "What came in since the last /reload. Data by Warcraft Logs.", l.lua(newAddon, l.saved/1e9-5))
+		err = writeAddon(addons, newAddon, "Logs data, the newest", "What came in since the last /reload. Data by Warcraft Logs.", fresh)
 	}
+	was := l.badDisk
 	l.badDisk = ""
 	if err != nil {
 		l.badDisk, l.dirty = err.Error(), true
+		if was != l.badDisk {
+			l.say("bad", "Couldn't write the files for the game: %v.", err)
+		}
+		return
 	}
+	l.say("info", "Wrote the files for the game: %s, %s of it new.", size(len(all)), size(len(fresh)))
 }
 func writeAddon(addons, name, title, about string, data []byte) error {
 	if st, err := os.Stat(addons); err != nil || !st.IsDir() || !strings.EqualFold(filepath.Base(addons), "AddOns") {
@@ -961,7 +1003,7 @@ type logsView struct {
 func (l *logs) view(addons string, on, off bool) logsView {
 	l.Lock()
 	defer l.Unlock()
-	v := logsView{On: on, Off: off, Busy: l.doing != "", Key: l.key, Why: l.why, Doing: l.doing, Me: l.me.name, WriteErr: l.badDisk, Waiting: l.waiting(), Players: len(l.s.Chars), Guilds: len(l.s.Guilds), Fights: len(l.s.Fights), Timelines: len(l.s.Logs), Log: append([]note{}, l.log...)}
+	v := logsView{On: on, Off: off, Busy: l.doing != "", Key: l.key, Why: l.why, Doing: l.doing, Me: l.me.name, WriteErr: l.badDisk, Waiting: l.waiting(), Players: len(l.s.Chars), Guilds: len(l.s.Guilds), Fights: len(l.s.Fights), Timelines: len(l.s.Logs), Log: l.a.j.of("logs")}
 	if time.Now().Before(l.until) {
 		v.Until = l.until.Unix()
 	}

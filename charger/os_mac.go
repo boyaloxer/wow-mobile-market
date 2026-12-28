@@ -41,3 +41,5 @@ func standAlone() bool {
 const canBoot = false
 
 func startWithComputer(bool) error { return nil }
+
+func showFile(p string) { exec.Command("/usr/bin/open", "-R", p).Start() }

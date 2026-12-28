@@ -292,7 +292,7 @@ func TestLogs(t *testing.T) {
 	d := readLua(string(b), logsAddon)
 	me := str(d, "me")
 	if me != low(who)+"@pvp-us" || str(d, "characters", me, "name") != who || len(l.s.Guilds) != 1 || len(l.s.Fights) != 1 || len(l.s.Logs) != 1 {
-		t.Fatal("not all of the player is there:", me, len(l.s.Guilds), len(l.s.Fights), len(l.s.Logs), l.log)
+		t.Fatal("not all of the player is there:", me, len(l.s.Guilds), len(l.s.Fights), len(l.s.Logs), a.j.of("logs"))
 	}
 	for _, x := range []string{"my-id", "my-secret", "tok"} {
 		for _, p := range []string{filepath.Join(a.set.AddOns, logsAddon, "Data.lua"), l.file} {
@@ -313,6 +313,11 @@ func TestLogs(t *testing.T) {
 	}
 	if g := dig(d, "guilds", "5", "rankings", "201"); str(g, "dps", "1", "1") != "Ana Bell" || num(g, "dps", "1", "4") != 99 || str(g, "dps", "1", "6") != "abc" || dig(g, "dps", "3") != nil || num(g, "hps", "1", "5") != 300 {
 		t.Error("the guild's rankings:", g)
+	}
+	if b, _ := os.ReadFile(a.j.path); !strings.Contains(string(b), " logs ok Got ") || !strings.Contains(string(b), "Playing "+who) || strings.Contains(string(b), "my-secret") || strings.Contains(string(b), "my-id") {
+		t.Error("the log:", string(b))
+	} else if again := newJournal(a.dir).of("logs"); len(again) != len(a.j.of("logs")) || again[len(again)-1] != a.j.of("logs")[len(again)-1] {
+		t.Error("the log isn't read again as it was")
 	}
 	// asked for from the phone
 	time.Sleep(10 * time.Millisecond)
@@ -357,7 +362,7 @@ func TestLogs(t *testing.T) {
 	l2 := newLogs(a, f.URL)
 	l2.pause, a.logs = 0, l2
 	if l2.key != "new" || l2.s.Me != me || all(l2) != 0 {
-		t.Error("after a restart:", l2.key, l2.s.Me, l2.log)
+		t.Error("after a restart:", l2.key, l2.s.Me, a.j.of("logs"))
 	}
 }
 func TestLogsTrouble(t *testing.T) {

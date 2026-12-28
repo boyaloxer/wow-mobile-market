@@ -166,3 +166,8 @@ func (w *wcl) used() float64 {
 	}
 	return w.spent / w.limit
 }
+func (w *wcl) points() float64 {
+	w.Lock()
+	defer w.Unlock()
+	return w.spent
+}

@@ -39,3 +39,5 @@ func startWithComputer(on bool) error { // Windows' own list for this user
 }
 
 func standAlone() bool { return false }
+
+func showFile(p string) { exec.Command("explorer", "/select,"+p).Start() }

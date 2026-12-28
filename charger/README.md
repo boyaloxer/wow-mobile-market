@@ -48,6 +48,9 @@ published again: every charger gets its own, so never ship a `Data.lua`.
 
 ## The program
 
+- Keeps a log of what it does, for each app: what the game asked for, what it got, how long that took, what it wrote and what went wrong.
+  It is in the app's `#log` channel, with a button to copy it, and in `charger.log` beside the settings. Never the API key. Send it along when
+  something doesn't work.
 - Its page says where things stand: whose prices, when they came and when it looks next, and whether the game has them yet.
 - Opening a newer version closes an older one that is still running.
 - Its own page (http://127.0.0.1:47616) can only be reached from this computer. Settings are in

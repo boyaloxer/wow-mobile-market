@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const version = "0.13"
+const version = "0.14"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -80,7 +80,8 @@ type app struct {
 	last  time.Time // the last round
 	fails int
 	reads []time.Time
-	log   []note
+	j     *journal
+	read  bool // told about the prices' file
 
 	writeErr string
 	wake     chan struct{}
@@ -90,22 +91,12 @@ type app struct {
 	seen     house // where the last character plays, as the game wrote it down
 }
 
-type note struct {
-	At   int64
-	Text string
-}
-
 func (a *app) tell(what string) { // the page shows it at once
 	a.Lock()
 	a.doing = what
 	a.Unlock()
 }
-func (a *app) say(f string, v ...any) {
-	a.log = append([]note{{time.Now().Unix(), fmt.Sprintf(f, v...)}}, a.log...)
-	if len(a.log) > 12 {
-		a.log = a.log[:12]
-	}
-}
+func (a *app) say(kind, f string, v ...any) { a.j.add("market", kind, f, v...) }
 
 // every house has a file of its own: going back to one doesn't ask for the same prices again
 func (a *app) storePath() string {
@@ -125,7 +116,7 @@ func (a *app) move(h house) {
 	if a.state != "blocked" {
 		a.state = ""
 	}
-	a.say("Now following %s", h.name())
+	a.say("info", "Now using the prices of %s.", h.name())
 }
 
 // looks where the last character plays, and goes along. The game writes it down on logout and /reload. True: it is another house.
@@ -262,6 +253,7 @@ func (a *app) step() time.Duration {
 	h, s, stars := a.set.House, a.store, readStars(a.set.AddOns)
 	a.busy = true
 	a.Unlock()
+	began := time.Now()
 	text, err := a.round(h, s, stars) // only this goroutine touches a store's insides, the page gets counts taken below
 	a.Lock()
 	defer a.Unlock()
@@ -274,7 +266,7 @@ func (a *app) step() time.Duration {
 	}
 	if len(s.Items) > 0 { // also when only a later part failed
 		if e := s.save(a.storePath()); e != nil {
-			a.say("Couldn't save: %v", e)
+			a.say("bad", "Couldn't save the prices: %v.", e)
 		}
 		a.export()
 	}
@@ -282,19 +274,21 @@ func (a *app) step() time.Duration {
 	if err != nil {
 		a.fails++
 		a.why = err.Error()
-		a.say("That didn't work: %v", err)
 		var b *blocked
 		if errors.As(err, &b) {
 			a.state = "blocked"
 			a.set.Until = time.Now().Add(b.wait).Unix()
 			a.saveSettings()
+			a.say("warn", "%s. Trying again at %s.", err, clock(time.Now().Add(b.wait)))
 			return b.wait
 		}
 		a.state = "trouble"
-		return min(6*time.Hour, time.Duration(5<<min(a.fails, 7))*time.Minute)
+		wait := min(6*time.Hour, time.Duration(5<<min(a.fails, 7))*time.Minute)
+		a.say("bad", "%s. Trying again at %s.", sentence(err.Error()), clock(time.Now().Add(wait)))
+		return wait
 	}
 	a.fails, a.state, a.why = 0, "", ""
-	a.say("%s", text)
+	a.say(map[bool]string{true: "info", false: "ok"}[strings.HasPrefix(text, "Looked")], "%s, in %s.", text, took(time.Since(began)))
 	// Blizzard publishes once an hour, Umbral Market looks every 5 minutes; spread out, so not everyone asks at once
 	due := time.Until(time.Unix(s.Updated, 0).Add(68 * time.Minute))
 	return max(25*time.Minute, min(70*time.Minute, due)) + time.Duration(mrand.Intn(300))*time.Second
@@ -303,6 +297,9 @@ func (a *app) step() time.Duration {
 func (a *app) export() {
 	_, had := os.Stat(filepath.Join(a.set.AddOns, dataAddon))
 	if err := a.store.export(a.set.AddOns, a.set.House); err != nil {
+		if a.writeErr != err.Error() {
+			a.say("bad", "Couldn't write the prices for the game: %v.", err)
+		}
 		a.writeErr = err.Error()
 		return
 	}
@@ -342,7 +339,7 @@ func (a *app) nudge() {
 func (a *app) saveSettings() {
 	b, _ := json.MarshalIndent(a.set, "", "  ")
 	if err := writeFile(filepath.Join(a.dir, "settings.json"), b); err != nil {
-		a.say("Couldn't save the settings: %v", err)
+		a.say("bad", "Couldn't save the settings: %v.", err)
 	}
 }
 
@@ -359,7 +356,7 @@ func findAddOns() string {
 }
 
 func newApp(dir, base string) *app {
-	a := &app{dir: dir, site: newSite(base), wake: make(chan struct{}, 1)}
+	a := &app{dir: dir, j: newJournal(dir), site: newSite(base), wake: make(chan struct{}, 1)}
 	a.site.count = func() {
 		a.Lock()
 		a.reads = append(a.reads, time.Now())
@@ -396,7 +393,7 @@ type view struct {
 	Phone, Market                                                                            bool // are the two addons there
 	Off, Boot, CanBoot                                                                       bool
 	Logs                                                                                     logsView
-	Newest                                                                                   int64
+	Newest, Last                                                                             int64
 	Wrote, Saved, Made                                                                       int64 // when the prices were written, when the game last saved (logout or /reload), when their addon was made
 }
 
@@ -418,7 +415,7 @@ func (a *app) view() view {
 	a.Lock()
 	defer a.Unlock()
 	v := view{Version: version, State: a.state, Why: a.why, Region: a.set.House.Region, Ruleset: a.set.House.Ruleset, Faction: a.set.House.Faction, AddOns: a.set.AddOns, WriteErr: a.writeErr,
-		Paused: a.set.Paused, Busy: a.busy, Next: a.next.Unix(), Log: append([]note{}, a.log...), Items: counts.items, Days: counts.days, Prices: counts.updated, Follow: a.set.Follow, Covered: a.seen.valid()}
+		Paused: a.set.Paused, Busy: a.busy, Next: a.next.Unix(), Log: a.j.of("market"), Last: a.last.Unix(), Items: counts.items, Days: counts.days, Prices: counts.updated, Follow: a.set.Follow, Covered: a.seen.valid()}
 	if a.set.House.valid() {
 		v.House = a.set.House.name()
 	}
@@ -471,6 +468,9 @@ func (a *app) change(in map[string]any) error {
 		}
 		if v != a.set.AddOns {
 			a.set.AddOns = v
+			for _, x := range []string{"market", "logs"} {
+				a.j.add(x, "info", "The AddOns folder is now %s", v)
+			}
 			if !a.busy && len(a.store.Items) > 0 {
 				a.export()
 			}
@@ -480,6 +480,11 @@ func (a *app) change(in map[string]any) error {
 		a.move(h)
 	}
 	if v, ok := in["paused"].(bool); ok {
+		if a.set.Paused != v {
+			for _, x := range []string{"market", "logs"} {
+				a.j.add(x, "info", "%s", map[bool]string{true: "Paused: nothing goes online.", false: "Going on after the pause."}[v])
+			}
+		}
 		a.set.Paused = v
 	}
 	if v, ok := in["boot"].(bool); ok && canBoot {
@@ -490,6 +495,9 @@ func (a *app) change(in map[string]any) error {
 	}
 	for k, to := range map[string]*bool{"off": &a.set.Off, "logsOn": &a.set.LogsOn, "logsOff": &a.set.LogsOff} {
 		if v, ok := in[k].(bool); ok {
+			if *to != v {
+				a.j.add(map[bool]string{true: "market", false: "logs"}[k == "off"], "info", "%s", map[string]string{"offtrue": "Turned off.", "offfalse": "Turned on.", "logsOntrue": "Allowed to go online.", "logsOnfalse": "Not allowed online any more.", "logsOfftrue": "Turned off.", "logsOfffalse": "Turned on."}[fmt.Sprint(k, v)])
+			}
 			*to = v
 		}
 	}
@@ -545,6 +553,7 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 		}
 	})
 	m.HandleFunc("POST /dropkey", func(w http.ResponseWriter, r *http.Request) { a.logs.dropKey() })
+	m.HandleFunc("POST /openlog", func(w http.ResponseWriter, r *http.Request) { showFile(a.j.path) })
 	m.HandleFunc("POST /quit", func(w http.ResponseWriter, r *http.Request) { quit() })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host || r.Method != "GET" && r.Header.Get("X-Key") != key {
@@ -635,6 +644,9 @@ func main() {
 	rand.Read(k)
 	a := newApp(dir, home)
 	a.runID = fmt.Sprint(time.Now().UnixNano())
+	for _, x := range []string{"market", "logs"} {
+		a.j.add(x, "info", "Phone Charger %s started.", version)
+	}
 	go a.run()
 	go a.logs.run()
 	if len(os.Args) < 2 || os.Args[1] != "-quiet" { // (started with the computer: no window)
