@@ -1,4 +1,4 @@
-# WoW Mobile Phone Charger
+# Charging Dock (WoW Mobile Companion App)
 
 A small program for Windows and Mac (macOS 13 or newer) that keeps the apps on your WoW Mobile phone charged. An addon can't go online,
 so this gets what an app needs and writes it to a file the game loads. So far it serves **Market** with auction prices, and **Logs** with Warcraft Logs.
@@ -11,21 +11,21 @@ A Warcraft Logs account is free, and so is the key. It is a **V2 client**, which
 2. Press **Create Client**. Any name works. The redirect URL can be `http://localhost`. Leave "Public Client" unchecked.
 3. Copy the **client secret** right away. **It is only shown this once.**
 4. Copy the **client ID**, the long code with dashes. It stays visible on that page.
-5. In the Phone Charger open **Logs**, press **Allow**, then **Add API key**, and paste both.
+5. In the Charging Dock open **Logs**, press **Allow**, then **Add API key**, and paste both.
 
 Good to know:
 
 - Already have a client, but not its secret? The site can't show it again. Create a new client.
 - The "V1 client name" and "V1 client key" in your profile are an older kind of key. They don't work here.
 - The client's name isn't its ID.
-- The key is yours alone. Don't post it or send it to anybody. The charger keeps it on your computer.
+- The key is yours alone. Don't post it or send it to anybody. The dock keeps it on your computer.
 
 ## Market
 
 **Data by [Umbral Market](https://umbralmarket.com/forever)**, from its free [price API](https://umbralmarket.com/forever/developers).
 Its terms, as kept here: one request per auction house an hour, whole houses instead of single items, a User-Agent that names
-the tool, a visible credit wherever prices show (in the Market app and on the charger's page), and the data isn't sold or
-published again: every charger gets its own, so never ship a `Data.lua`.
+the tool, a visible credit wherever prices show (in the Market app and on the dock's page), and the data isn't sold or
+published again: every dock gets its own, so never ship a `Data.lua`.
 
 - Each hour: one small request, and the house's prices when there are new ones. Once a day: the daily history. Once a week: the
   recipes. For starred items the last week by the hour, once and again after a gap.
@@ -40,7 +40,7 @@ published again: every charger gets its own, so never ship a `Data.lua`.
 **Data by [Warcraft Logs](https://www.warcraftlogs.com)**, from its API, with the player's own free key (a client ID and a client secret).
 
 - Goes online only after the player pressed Allow. The key is tried once, kept on this computer (on Windows with the protection Windows
-  uses for its own passwords), sent to Warcraft Logs only, and never shown again, not even on the charger's own page.
+  uses for its own passwords), sent to Warcraft Logs only, and never shown again, not even on the dock's own page.
 - Each hour: the page of the character played last, and of their guild. The guild's rankings are the best parses of its members in its own newest logs. Once a day: the rankings. Everything else when the phone asks
   for it: **Get it** and **Check** in the Logs app. Of a player's best kills it gets the timelines ahead of time.
 - Keeps an eye on the key's points: with half of the hour's used it gets nothing ahead of time, and it stops before they run out.
@@ -49,12 +49,12 @@ published again: every charger gets its own, so never ship a `Data.lua`.
 ## The program
 
 - Keeps a log of what it does, for each app: what the game asked for, what it got, how long that took, what it wrote and what went wrong.
-  It is in the app's `#log` channel, with a button to copy it, and in `charger.log` beside the settings. Never the API key. Send it along when
+  It is in the app's `#log` channel, with a button to copy it, and in `dock.log` beside the settings. Never the API key. Send it along when
   something doesn't work.
 - Its page says where things stand: whose prices, when they came and when it looks next, and whether the game has them yet.
 - Opening a newer version closes an older one that is still running.
 - Its own page (http://127.0.0.1:47616) can only be reached from this computer. Settings are in
-  `%AppData%\WoWMobilePhoneCharger`, on a Mac `~/Library/Application Support/WoWMobilePhoneCharger`.
+  `%AppData%\WoWMobileChargingDock`, on a Mac `~/Library/Application Support/WoWMobileChargingDock`.
 
 WoW reads newer prices after `/reload`. Items with random suffixes ("of the Bear") are left out.
 

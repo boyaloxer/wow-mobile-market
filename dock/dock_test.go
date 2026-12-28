@@ -26,7 +26,7 @@ func newFake(t *testing.T, many int) *fake {
 	price := func(id int, ago float64) float64 { return math.Round(60000 * (1 + .3*math.Sin(ago/90+float64(id)))) }
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.hits = append(f.hits, r.URL.RequestURI())
-		if !strings.HasPrefix(r.UserAgent(), "WoWMobilePhoneCharger/") {
+		if !strings.HasPrefix(r.UserAgent(), "WoWMobileChargingDock/") {
 			t.Error("doesn't name itself:", r.UserAgent())
 		}
 		if f.answer != nil && f.answer(w, r) {
@@ -367,5 +367,47 @@ func TestNewVersionTakesOver(t *testing.T) {
 	}
 	if newer("0.4", "0.5") || !newer("0.10", "0.9") || !newer("1.0", "0.9") {
 		t.Error("versions")
+	}
+}
+
+func TestOldNames(t *testing.T) {
+	conf := t.TempDir()
+	os.MkdirAll(filepath.Join(conf, "WoWMobilePhoneCharger"), 0o755)
+	os.WriteFile(filepath.Join(conf, "WoWMobilePhoneCharger", "settings.json"), []byte("{}"), 0o644)
+	dir := settingsDir(conf)
+	if _, err := os.Stat(filepath.Join(dir, "settings.json")); err != nil || filepath.Base(dir) != "WoWMobileChargingDock" {
+		t.Fatal("the settings didn't come along", dir, err)
+	}
+	if settingsDir(conf) != dir || filepath.Base(settingsDir(t.TempDir())) != "WoWMobileChargingDock" {
+		t.Fatal("another folder the second time, or for somebody new")
+	}
+}
+
+func TestGameIcon(t *testing.T) {
+	game := t.TempDir()
+	addons := filepath.Join(game, "Interface", "AddOns")
+	os.MkdirAll(addons, 0o755)
+	if b, _ := gameIcon(addons); b != nil {
+		t.Fatal("an icon out of nothing")
+	}
+	os.WriteFile(filepath.Join(game, "WowBroken.exe"), []byte("MZ no program"), 0o644)
+	if b, _ := gameIcon(addons); b != nil {
+		t.Fatal("an icon out of a broken program")
+	}
+	exe := os.Getenv("ICON_EXE") // a Windows program with an icon, such as the dock itself
+	if exe == "" {
+		t.Skip("no ICON_EXE")
+	}
+	b, err := os.ReadFile(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(game, "WowForever.exe"), b, 0o644)
+	icon, kind := gameIcon(addons)
+	if len(icon) < 1000 {
+		t.Fatal("no icon", len(icon), kind)
+	}
+	if out := os.Getenv("ICON_OUT"); out != "" {
+		os.WriteFile(out, icon, 0o644)
 	}
 }

@@ -1,6 +1,6 @@
 package main
 
-// The Logs app's half of the charger: gets from Warcraft Logs what the phone asks for, and keeps the player's own page fresh.
+// The Logs app's half of the dock: gets from Warcraft Logs what the phone asks for, and keeps the player's own page fresh.
 
 import (
 	"encoding/json"
@@ -957,7 +957,7 @@ func (l *logs) export(addons string) {
 		writeFile(l.file, b)
 	}
 	all, fresh := l.lua(logsAddon, 0), l.lua(newAddon, l.saved/1e9-5)
-	err := writeAddon(addons, logsAddon, "Logs data", "Data by Warcraft Logs (warcraftlogs.com), written by the WoW Mobile Phone Charger.", all)
+	err := writeAddon(addons, logsAddon, "Logs data", "Data by Warcraft Logs (warcraftlogs.com), written by the Charging Dock (WoW Mobile Companion App).", all)
 	if err == nil { // what the game can still pick up without a /reload
 		err = writeAddon(addons, newAddon, "Logs data, the newest", "What came in since the last /reload. Data by Warcraft Logs.", fresh)
 	}

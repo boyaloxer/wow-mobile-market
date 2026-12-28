@@ -24,24 +24,33 @@ func openBrowser(u string) {
 
 const canBoot = true
 
-func startsWithComputer() bool {
-	c := exec.Command("reg", "query", `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "/v", "WoW Mobile Phone Charger")
+const bootList, bootName = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "Charging Dock"
+
+func reg(arg ...string) error {
+	c := exec.Command("reg", arg...)
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	return c.Run() == nil
+	return c.Run()
+}
+
+func startsWithComputer() bool { return reg("query", bootList, "/v", bootName) == nil }
+
+// before 0.16 it stood in that list under its older name: who wanted that still does
+func keepBoot() {
+	const was = "WoW Mobile Phone Charger"
+	if reg("query", bootList, "/v", was) == nil && startWithComputer(true) == nil {
+		reg("delete", bootList, "/v", was, "/f")
+	}
 }
 
 func startWithComputer(on bool) error { // Windows' own list for this user
-	const list, name = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "WoW Mobile Phone Charger"
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
-	c := exec.Command("reg", "add", list, "/v", name, "/t", "REG_SZ", "/d", `"`+exe+`" -quiet`, "/f")
 	if !on {
-		c = exec.Command("reg", "delete", list, "/v", name, "/f")
+		return reg("delete", bootList, "/v", bootName, "/f")
 	}
-	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	return c.Run()
+	return reg("add", bootList, "/v", bootName, "/t", "REG_SZ", "/d", `"`+exe+`" -quiet`, "/f")
 }
 
 func standAlone() bool { return false }

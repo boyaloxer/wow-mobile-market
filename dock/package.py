@@ -2,15 +2,15 @@
 import io, os, re, shutil, struct, subprocess, sys, tempfile, zipfile
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "dist")
-NAME = "WoW Mobile Phone Charger"; VERSION = re.search(r'version = "(.+?)"', open(os.path.join(HERE, "main.go")).read())[1]
-ABOUT = """WoW Mobile Phone Charger %s
+NAME = "Charging Dock (WoW Mobile Companion App)"; VERSION = re.search(r'version = "(.+?)"', open(os.path.join(HERE, "main.go")).read())[1]
+ABOUT = """Charging Dock %s (WoW Mobile Companion App)
 
 Keeps the apps on your WoW Mobile phone charged with what an addon can't get by itself: prices for the Market app, and
 Warcraft Logs for the Logs app. You need the WoW Mobile addon, and the apps you want from these two.
 
 %s
 Its window opens. Check in the settings that it has the right AddOns folder.
-Market: play once and log out. The charger sees which auction house is yours and gets its prices.
+Market: play once and log out. The dock sees which auction house is yours and gets its prices.
 Logs: press Allow, then Add API key. It is a V2 client of your free Warcraft Logs account and has two parts. To get one:
    - Open https://forever.warcraftlogs.com/api/clients and press Create Client. Any name, http://localhost as the redirect
      URL, and "Public Client" left unchecked.
@@ -18,20 +18,20 @@ Logs: press Allow, then Add API key. It is a V2 client of your free Warcraft Log
    - Copy the client ID, the long code with dashes. The "V1" key in your profile is an older kind and doesn't work here.
 Start WoW again. From then on, /reload in the game brings in what is new.
 
-You can close the window: the charger keeps running. Open it again to get the window back. "Quit" is in the settings.
+You can close the window: the dock keeps running. Open it again to get the window back. "Quit" is in the settings.
 
 Prices by Umbral Market, https://umbralmarket.com/forever
 Logs by Warcraft Logs, https://www.warcraftlogs.com
 """
-WIN = """1. Put "WoW Mobile Phone Charger.exe" anywhere you like and open it.
+WIN = """1. Put "Charging Dock (WoW Mobile Companion App).exe" anywhere you like and open it.
 2. The first time, Windows may say "Windows protected your PC", because the program isn't signed.
    Click "More info", then "Run anyway".
 """
 MAC = """Needs macOS 13 or newer.
 
-1. Drag "WoW Mobile Phone Charger" to your Applications folder and open it.
+1. Drag "Charging Dock (WoW Mobile Companion App)" to your Applications folder and open it.
 2. The first time, your Mac will stop it, because the app isn't signed with Apple. Close that message, open
-   System Settings > Privacy & Security, scroll down and click "Open Anyway" next to the charger's name.
+   System Settings > Privacy & Security, scroll down and click "Open Anyway" next to the dock's name.
 """
 def build(system, arch, to, flags=""):
     subprocess.run(["go", "build", "-trimpath", "-ldflags", "-s -w " + flags, "-o", to, "."], cwd=HERE, check=True, env={**os.environ, "GOOS": system, "GOARCH": arch, "CGO_ENABLED": "0"}); return open(to, "rb").read()
@@ -69,16 +69,16 @@ resource()
 os.makedirs(OUT, exist_ok=True)
 with tempfile.TemporaryDirectory() as t:
     exe = build("windows", "amd64", t + "/w.exe", "-H windowsgui")
-    pack(f"WoW-Mobile-Phone-Charger-{VERSION}-Windows.zip", [(NAME + ".exe", exe, 0o755), ("Read me.txt", (ABOUT % (VERSION, WIN)).replace("\n", "\r\n"), 0o644)])
+    pack(f"Charging-Dock-{VERSION}-Windows.zip", [(NAME + ".exe", exe, 0o755), ("Read me.txt", (ABOUT % (VERSION, WIN)).replace("\n", "\r\n"), 0o644)])
     app = f"{t}/{NAME}.app"; os.makedirs(app + "/Contents/MacOS"); os.makedirs(app + "/Contents/Resources")
-    main = app + "/Contents/MacOS/charger"
+    main = app + "/Contents/MacOS/dock"
     open(main, "wb").write(fat((0x01000007, 3, build("darwin", "amd64", t + "/x")), (0x0100000C, 0, build("darwin", "arm64", t + "/a")))); os.chmod(main, 0o755)
     b = io.BytesIO(); Image.open(os.path.join(HERE, "icon.png")).convert("RGBA").resize((512, 512), Image.LANCZOS).save(b, "ICNS"); open(app + "/Contents/Resources/icon.icns", "wb").write(b.getvalue())
-    keys = {"CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "io.github.boyaloxer.wowmobile.charger", "CFBundleExecutable": "charger", "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL",
+    keys = {"CFBundleName": NAME, "CFBundleDisplayName": NAME, "CFBundleIdentifier": "io.github.boyaloxer.wowmobile.charger", "CFBundleExecutable": "dock", "CFBundleIconFile": "icon", "CFBundlePackageType": "APPL",
             "CFBundleShortVersionString": VERSION, "CFBundleVersion": VERSION, "LSMinimumSystemVersion": "13.0"}
     open(app + "/Contents/Info.plist", "w").write('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>\n'
         + "".join(f"<key>{k}</key><string>{v}</string>\n" for k, v in keys.items()) + "<key>LSUIElement</key><true/>\n</dict></plist>\n")
     if shutil.which("rcodesign"): subprocess.run(["rcodesign", "sign", app], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else: print("no rcodesign: the Mac app is not signed at all, and newer Macs may call it damaged")
     files = [os.path.join(d, f) for d, _, fs in os.walk(app) for f in fs]
-    pack(f"WoW-Mobile-Phone-Charger-{VERSION}-Mac.zip", [(os.path.relpath(f, t), open(f, "rb").read(), 0o755 if f == main else 0o644) for f in sorted(files)] + [("Read me.txt", ABOUT % (VERSION, MAC), 0o644)])
+    pack(f"Charging-Dock-{VERSION}-Mac.zip", [(os.path.relpath(f, t), open(f, "rb").read(), 0o755 if f == main else 0o644) for f in sorted(files)] + [("Read me.txt", ABOUT % (VERSION, MAC), 0o644)])

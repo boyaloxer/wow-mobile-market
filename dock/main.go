@@ -1,4 +1,4 @@
-// The WoW Mobile Phone Charger: an addon can't go online, so this brings WoW Mobile's apps what they need from there. So far that is
+// The Charging Dock (WoW Mobile Companion App): an addon can't go online, so this brings WoW Mobile's apps what they need from there. So far that is
 // auction prices from Umbral Market for the Market app, and Warcraft Logs, with the player's own key, for the Logs app.
 package main
 
@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const version = "0.15"
+const version = "0.16"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -232,10 +232,10 @@ func (a *app) step() time.Duration {
 		a.Unlock()
 		return time.Hour
 	}
-	if left := time.Until(time.Unix(a.set.Until, 0)); left > 0 { // also after the charger was closed and started again
+	if left := time.Until(time.Unix(a.set.Until, 0)); left > 0 { // also after the dock was closed and started again
 		a.state = "blocked"
 		if a.why == "" {
-			a.why = "Umbral Market asked the charger to wait"
+			a.why = "Umbral Market asked the dock to wait"
 		}
 		a.Unlock()
 		return left
@@ -525,7 +525,7 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' https://umbralmarket.com https://assets.rpglogs.com; connect-src 'self'; frame-ancestors 'none'")
 		fmt.Fprint(w, strings.NewReplacer("{{KEY}}", key, "{{VER}}", version).Replace(pageHTML))
 	})
 	m.HandleFunc("GET /art/{name}", func(w http.ResponseWriter, r *http.Request) {
@@ -548,6 +548,18 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 				w.Write(b)
 				return
 			}
+		}
+		http.NotFound(w, r)
+	})
+	m.HandleFunc("GET /game-icon", func(w http.ResponseWriter, r *http.Request) { // World of Warcraft's, from the game itself
+		a.Lock()
+		addons := a.set.AddOns
+		a.Unlock()
+		if b, kind := gameIcon(addons); b != nil {
+			w.Header().Set("Content-Type", kind)
+			w.Header().Set("Cache-Control", "max-age=86400")
+			w.Write(b)
+			return
 		}
 		http.NotFound(w, r)
 	})
@@ -618,7 +630,7 @@ func newer(a, b string) bool { // is version a newer than b
 
 var keyIn = regexp.MustCompile(`key="([0-9a-f]+)"`)
 
-// asks an older charger that is still running to quit, so opening a new version is all it takes to update
+// asks an older one that is still running to quit, so opening a new version is all it takes to update
 func takeOver(at, mine string) bool {
 	c := http.Client{Timeout: 3 * time.Second, Transport: &http.Transport{}} // (never through a proxy)
 	read := func(path string) []byte {
@@ -648,6 +660,30 @@ func takeOver(at, mine string) bool {
 	return res.StatusCode == 200
 }
 
+// It was called the companion before 0.6 and the Phone Charger before 0.16: the settings, the key and the prices come along.
+func settingsDir(conf string) string {
+	dir := filepath.Join(conf, "WoWMobileChargingDock")
+	for _, old := range []string{"WoWMobilePhoneCharger", "WoWMobileCompanion"} {
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			break
+		}
+		from := filepath.Join(conf, old)
+		if _, err := os.Stat(from); err != nil {
+			continue
+		}
+		for i := 0; i < 10; i++ { // the older one may still be closing its files
+			if os.Rename(from, dir) == nil {
+				break
+			}
+			time.Sleep(300 * time.Millisecond)
+		}
+		if _, err := os.Stat(dir); err != nil {
+			return from // better the old name than none of the settings
+		}
+	}
+	return dir
+}
+
 func main() {
 	if standAlone() {
 		return
@@ -668,10 +704,8 @@ func main() {
 		openBrowser("http://" + addr)
 		return
 	}
-	dir := filepath.Join(conf, "WoWMobilePhoneCharger")
-	if _, err := os.Stat(dir); os.IsNotExist(err) { // (it was called the companion before 0.6: its settings and prices come along)
-		os.Rename(filepath.Join(conf, "WoWMobileCompanion"), dir)
-	}
+	dir := settingsDir(conf)
+	keepBoot()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		log.Fatal(err)
 	}
@@ -680,7 +714,7 @@ func main() {
 	a := newApp(dir, home)
 	a.runID = fmt.Sprint(time.Now().UnixNano())
 	for _, x := range []string{"market", "logs"} {
-		a.j.add(x, "info", "Phone Charger %s started.", version)
+		a.j.add(x, "info", "Charging Dock %s started.", version)
 	}
 	go a.run()
 	go a.logs.run()

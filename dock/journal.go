@@ -1,7 +1,7 @@
 package main
 
-// The log: what the charger did, for the player to look at and for finding out what went wrong. It is a plain text file, one line for
-// each thing, and it is still there after the charger was closed. Never anything of the API key.
+// The log: what the dock did, for the player to look at and for finding out what went wrong. It is a plain text file, one line for
+// each thing, and it is still there after the dock was closed. Never anything of the API key.
 
 import (
 	"fmt"
@@ -27,7 +27,7 @@ type journal struct {
 }
 
 func newJournal(dir string) *journal {
-	j := &journal{path: filepath.Join(dir, "charger.log"), notes: map[string][]note{}}
+	j := &journal{path: filepath.Join(dir, "dock.log"), notes: map[string][]note{}}
 	b, _ := os.ReadFile(j.path)
 	for _, line := range strings.Split(string(b[max(0, len(b)-256<<10):]), "\n") {
 		if len(line) < len(stamp)+3 {

@@ -1,11 +1,13 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .184, .471, .4 }, version = "0.10", author = "WoW Mobile", start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .184, .471, .4 }, version = "0.11", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
-		app.db.watch = app.db.watch or { 13468, 12360, 14047, 13444, 7078 }
+		app.db.watch = app.db.watch or {}
+		-- until 0.10 a new watchlist came with five items nobody had asked for
+		if table.concat(app.db.watch, ",") == "13468,12360,14047,13444,7078" then app.db.watch = {} end
 		app.db.bells = app.db.bells or {} -- item id -> the price when it was set
 		M.Learnt = function()
 			if app.db.live ~= (M.LIVE and M.house or 1) then -- from sample prices to real ones, or to another auction house: alerts start over
@@ -36,7 +38,8 @@ local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Inte
 	end })
 M.app, app.market = app, M
 app:SetTabs({ { screen = "main", label = "Top movers", glyph = "signal" }, { screen = "browse", label = "Browse", glyph = "list" }, { screen = "watch", label = "Watchlist", glyph = "star" } })
-local W = 328
+local W = 328 -- how wide a page's things are: more on a tablet (each page sets it first)
+local function room(body) W = body:GetWidth() - 32 end
 local function face(parent, size) -- an item's picture, with round corners
 	local t = parent:CreateTexture(nil, "ARTWORK")
 	t:SetSize(size, size)
@@ -63,6 +66,18 @@ local function percent(p)
 end
 local function kindOf(it) return (M.Place(it):match("([^>]+)$") or "Item"):gsub("^ ", "") .. "" end -- the last step: "Herb"
 local function watched(it) for i, n in ipairs(app.db.watch) do if n == it.id then return i end end end
+local MOST = 20 -- the dock asks for the whole last week of each of these
+local function watch(it, on) -- -> true when it is as asked
+	local i = watched(it)
+	if (i ~= nil) == on then return true end
+	if i then table.remove(app.db.watch, i) return true end
+	if #app.db.watch >= MOST then
+		app:Notify({ title = "Your watchlist is full", text = "It holds " .. MOST .. ". Take one off first.", silent = true })
+		return false
+	end
+	table.insert(app.db.watch, it.id)
+	return true
+end
 
 -- pointing at an item shows the game's own tooltip: what it is, what it does, what a recipe makes
 local function tips(f, which)
@@ -79,23 +94,37 @@ local function tips(f, which)
 end
 
 -- a row: picture, name, small line, price and change. A long name takes two lines and the row grows with it.
-local function itemRow(parent)
+-- knob(it) -> glyph, color, fn: a round button in front, for lists that are being changed. nil: none
+local function itemRow(parent, knob)
 	local b = UI.Button(parent, { text = "", style = "plain", width = W, height = 60, onClick = function(self) app:Open("item", self.it) end })
 	local pic = face(b, 38)
-	pic:SetPoint("LEFT", b, "LEFT", 0, 0)
 	tips(b, function() return b.it end)
-	local name = UI.Text(b, "", { size = 14, weight = "medium", width = 204, lines = 3 })
-	name:SetPoint("TOPLEFT", b, "TOPLEFT", 48, -12)
+	local name = UI.Text(b, "", { size = 14, weight = "medium", width = W - 124, lines = 3 })
 	local sub = UI.Text(b, "", { size = 11, color = "sub", width = 84 })
-	sub:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 48, 13)
-	local spark = M.Spark(b, 92, 15)
+	local spark = M.Spark(b, W - 236, 15)
 	spark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 146, 12)
 	local price = UI.Text(b, "", { size = 14, weight = "medium", justify = "RIGHT", width = 72 })
 	price:SetPoint("RIGHT", b, "RIGHT", 0, 9)
 	local move = UI.Text(b, "", { size = 12, weight = "medium", justify = "RIGHT", width = 72 })
 	move:SetPoint("RIGHT", b, "RIGHT", 0, -10)
+	local button
 	function b:Set(it, hours)
 		self.it = it
+		local glyph, color, fn
+		if knob then glyph, color, fn = knob(it) end
+		local x = glyph and 36 or 0
+		if glyph and not button then
+			button = UI.IconButton(self, { glyph = "plus", size = 26, glyphSize = 14, color = "white", background = "accent", onClick = function() self.fn() end })
+			button:SetPoint("LEFT", self, "LEFT", 0, 0)
+		end
+		if button then
+			button:SetShown(glyph ~= nil)
+			if glyph then button:SetGlyph(glyph) UI.Paint(button.bg, "SetVertexColor", color) self.fn = fn end
+		end
+		pic:SetPoint("LEFT", self, "LEFT", x, 0)
+		name:SetPoint("TOPLEFT", self, "TOPLEFT", 48 + x, -12)
+		name:SetWidth(W - 124 - x)
+		sub:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 48 + x, 13)
 		local now = M.Price(it, 0)
 		local p = M.Move(it, hours)
 		local col = not p and "sub" or p >= 0 and "good" or "danger"
@@ -108,7 +137,7 @@ local function itemRow(parent)
 		price:SetText(M.Money(now))
 		move:SetText(percent(p))
 		UI.Paint(move, "SetTextColor", col)
-		spark:SetShown(M.Known(it, seen + .1) > 1)
+		spark:SetShown(not glyph and M.Known(it, seen + .1) > 1)
 		spark:Set(M.Series(function(h) return M.Price(it, h) end, seen, spark.n), col)
 	end
 	return b
@@ -192,14 +221,14 @@ local function warn(s)
 	UI.Box(box, 14, "surface")
 	local head = UI.Text(box, "Not your auction house", { size = 13, weight = "bold", color = "warn", width = W - 28 })
 	head:SetPoint("TOPLEFT", box, "TOPLEFT", 14, -12)
-	local text = UI.Text(box, ("These prices are for %s. You play on %s. Type /reload, wait a few minutes for the charger, then /reload again."):format(M.house, M.mine), { size = 12, color = "sub", width = W - 28, lines = 5 })
+	local text = UI.Text(box, ("These prices are for %s. You play on %s. Type /reload, wait a few minutes for the Charging Dock, then /reload again."):format(M.house, M.mine), { size = 12, color = "sub", width = W - 28, lines = 5 })
 	text:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -5)
 	box:SetSize(W, text:GetStringHeight() + 48)
 	room:SetSize(W, box:GetHeight() + 12)
 	s:Add(room, 8)
 end
 -- a list of items that grows as it needs to: 30, then 30 more
-local function itemList(s, since)
+local function itemList(s, since, knob)
 	-- which time the changes are over, where the page doesn't say
 	local note = since and s:Add(UI.Text(s.body, "", { size = 12, color = "sub", justify = "RIGHT", width = W }), 14)
 	local rows, list, most = {}, {}, 30
@@ -210,7 +239,7 @@ local function itemList(s, since)
 		for i = 1, math.max(#rows, math.min(#list, most)) do
 			local b, e = rows[i], i <= most and list[i]
 			if not b then
-				b = s:Add(itemRow(s.body), i == 1 and 6 or 0)
+				b = s:Add(itemRow(s.body, knob), i == 1 and 6 or 0)
 				table.insert(s.items, #s.items - #l.after, table.remove(s.items)) -- before what stands under the list
 				rows[i] = b
 			end
@@ -234,6 +263,7 @@ end
 ---------------------------------------------------------------------------
 app:AddScreen("main", { title = "Top movers", build = function(body)
 	M.Learn()
+	room(body)
 	local s = UI.Scroll(body)
 	warn(s)
 	local pick = s:Add(ranges(s.body, function(a) body.Draw(a) end), 4)
@@ -256,7 +286,7 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 	local pic = face(card, 40)
 	pic:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -14)
 	tips(card, function() return first end)
-	local name = UI.Text(card, "", { size = 14, weight = "bold", width = 166, lines = 3 })
+	local name = UI.Text(card, "", { size = 14, weight = "bold", width = W - 162, lines = 3 })
 	name:SetPoint("TOPLEFT", card, "TOPLEFT", 64, -16)
 	local place = UI.Text(card, "", { size = 11, color = "sub", width = 150 })
 	place:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -5)
@@ -316,27 +346,59 @@ end, onShow = function(body) app.Refresh = function() if not body.chart.pointed 
 ---------------------------------------------------------------------------
 -- Watched items
 ---------------------------------------------------------------------------
+-- Typing in the field finds items to add; Edit puts a button in front of each to take it off.
 app:AddScreen("watch", { title = "Watchlist", build = function(body)
 	M.Learn()
-	local s = UI.Scroll(body)
+	room(body)
+	local text, editing = "", false
+	local area = CreateFrame("Frame", nil, body)
+	area:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -52)
+	area:SetSize(body:GetWidth(), body:GetHeight() - 52)
+	local s = UI.Scroll(area)
 	warn(s)
 	local pick = s:Add(ranges(s.body, function() body.Draw() end), 4)
-	local none = s:Paragraph("Nothing here yet. Open any item and tap its star to follow it.")
-	local list = itemList(s)
-	function body.Draw()
+	local none = s:Paragraph("")
+	local list = itemList(s, false, function(it)
+		if text ~= "" then
+			if watched(it) then return "check", "good", function() watch(it, false) body.Draw() end end
+			return "plus", "accent", function() watch(it, true) body.Draw() end
+		elseif editing then
+			return "close", "danger", function() watch(it, false) body.Draw() end
+		end
+	end)
+	local change = UI.Button(body, { text = "Edit", style = "plain", width = 56, height = 36, size = 15, onClick = function() editing = not editing body.Draw() end })
+	change:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", -10, 6)
+	change:SetFrameLevel(body:GetFrameLevel() + 20)
+	function body.Draw(fresh)
 		local l = {}
-		for _, id in ipairs(app.db.watch) do if M.byID[id] then l[#l + 1] = { it = M.byID[id] } end end
-		local wait = #app.db.watch - #l
-		none:SetShown(#l == 0 or wait > 0)
-		none:SetText(#app.db.watch == 0 and "Nothing here yet. Open any item and tap its star to follow it." or wait .. (wait == 1 and " starred item is" or " starred items are") .. " not for sale right now.")
+		local n = #app.db.watch
+		if n == 0 then editing = false end
+		if text ~= "" then
+			local want = text:lower()
+			l = M.Sorted(range()[2], "name", nil, function(it) return M.Name(it):lower():find(want, 1, true) end)
+			none:SetText("No item by that name.")
+			none:SetShown(#l == 0)
+		else
+			for _, id in ipairs(app.db.watch) do if M.byID[id] then l[#l + 1] = { it = M.byID[id] } end end
+			local wait = n - #l
+			none:SetShown(#l == 0 or wait > 0)
+			none:SetText(n == 0 and "Nothing here yet. Search for an item above to add it, or tap the star on any item's page." or wait .. (wait == 1 and " item on your list is" or " items on your list are") .. " not for sale right now.")
+		end
+		change:SetShown(n > 0 and text == "")
+		change:SetText(editing and "Done" or "Edit")
+		pick:SetShown(#l > 0 and text == "")
 		pick:Refresh()
-		list:Set(l)
+		list:Set(l, fresh)
+		if fresh then s:ScrollTo(0, true) end
 	end
+	body.input = UI.Input(body, { hint = "Add an item", max = 40, clear = true, onChange = function(t) text = strtrim(t) if body.Draw then body.Draw(true) end end })
+	body.input:SetPoint("TOP", body, "TOP", 0, -4)
 end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 
 ---------------------------------------------------------------------------
 app:AddScreen("item", { title = "", build = function(body)
 	M.Learn()
+	room(body)
 	local s = UI.Scroll(body)
 	warn(s)
 	body.scroll = s
@@ -344,9 +406,9 @@ app:AddScreen("item", { title = "", build = function(body)
 	headline:SetSize(W, 40)
 	local pic = face(headline, 38)
 	pic:SetPoint("TOPLEFT", headline, "TOPLEFT", 0, -1)
-	local name = UI.Text(headline, "", { size = 15, weight = "bold", width = 192, lines = 3 })
+	local name = UI.Text(headline, "", { size = 15, weight = "bold", width = W - 136, lines = 3 })
 	name:SetPoint("TOPLEFT", headline, "TOPLEFT", 48, -2)
-	local kind = UI.Text(headline, "", { size = 12, color = "sub", width = 192 })
+	local kind = UI.Text(headline, "", { size = 12, color = "sub", width = W - 136 })
 	kind:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
 	headline:EnableMouse(true)
 	tips(headline, function() return body.it end)
@@ -360,7 +422,7 @@ app:AddScreen("item", { title = "", build = function(body)
 		UI.Paint(star.glyph, "SetVertexColor", watched(body.it) and "warn" or "sub")
 		UI.Paint(bell.glyph, "SetVertexColor", app.db.bells[body.it.id] and "accent" or "sub")
 	end
-	star = tool("star", 0, function() local i = watched(body.it) if i then table.remove(app.db.watch, i) elseif #app.db.watch >= 20 then app:Notify({ title = "Your watchlist is full", text = "It holds 20. Take one off first.", silent = true }) else table.insert(app.db.watch, body.it.id) end marks() end)
+	star = tool("star", 0, function() watch(body.it, not watched(body.it)) marks() end)
 	bell = tool("bell", -42, function() 
 		local id = body.it.id
 		app.db.bells[id] = not app.db.bells[id] and M.Price(body.it, 0) or nil
@@ -389,7 +451,7 @@ app:AddScreen("item", { title = "", build = function(body)
 	UI.Box(card, 14, "surface")
 	local num = {}
 	for i, label in ipairs(M.LIVE and { "Lowest in 30 days", "Highest in 30 days", "Usual price", "Now against usual", "Sold a day", "Auctions that sell", "Cost to craft", "Profit from crafting" } or { "Low", "High", "Usual price", "Now against usual" }) do
-		local x, y = (i - 1) % 2 * 164 + 14, -math.floor((i - 1) / 2) * 35 - 10
+		local x, y = (i - 1) % 2 * W / 2 + 14, -math.floor((i - 1) / 2) * 35 - 10
 		UI.Text(card, label, { size = 11, color = "sub" }):SetPoint("TOPLEFT", card, "TOPLEFT", x, y)
 		num[i] = UI.Text(card, "", { size = 14, weight = "medium" })
 		num[i]:SetPoint("TOPLEFT", card, "TOPLEFT", x, y - 14)
@@ -403,6 +465,7 @@ app:AddScreen("item", { title = "", build = function(body)
 	tab:SetSize(W, 34 + DAYS * 36)
 	UI.Box(tab, 14, "surface")
 	local X = { { 14, "LEFT", 70 }, { 68, "RIGHT", 72 }, { 142, "RIGHT", 72 }, { 218, "RIGHT", 44 }, { 266, "RIGHT", 50 } }
+	for _, q in ipairs(X) do local k = W / 328 if q[2] == "RIGHT" then q[1] = (q[1] + q[3]) * k - q[3] end end
 	local function cells(y, size, color)
 		local r = {}
 		for i, q in ipairs(X) do
@@ -525,6 +588,7 @@ end
 
 app:AddScreen("browse", { title = "Browse", build = function(body)
 	M.Learn()
+	room(body)
 	local text = ""
 	local area = CreateFrame("Frame", nil, body)
 	area:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -52)
@@ -546,6 +610,7 @@ end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 for depth = 1, 3 do
 	app:AddScreen("cat" .. depth, { title = "", build = function(body)
 		M.Learn()
+		room(body)
 		local s = UI.Scroll(body)
 		local card = branchCard(s, depth + 1)
 		local head = s:Add(UI.Segment(s.body, { options = { { "up", "Rising" }, { "down", "Falling" }, { "price", "Price" }, { "name", "A to Z" } }, width = W,

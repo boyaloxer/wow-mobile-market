@@ -70,7 +70,7 @@ func (w *wcl) send(req *http.Request) ([]byte, error) {
 		if res.StatusCode == 429 && time.Until(w.reset) > 0 {
 			wait = time.Until(w.reset) + 5*time.Second
 		}
-		return nil, &blocked{fmt.Sprintf("Warcraft Logs asked the charger to wait (%d)", res.StatusCode), wait}
+		return nil, &blocked{fmt.Sprintf("Warcraft Logs asked the dock to wait (%d)", res.StatusCode), wait}
 	case res.StatusCode != 200:
 		return nil, fmt.Errorf("Warcraft Logs answered %d", res.StatusCode)
 	case err != nil:

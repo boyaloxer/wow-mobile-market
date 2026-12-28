@@ -127,7 +127,7 @@ function M.Span() return math.huge end
 function M.Back(_, hours) return hours end
 function M.Known() return 1000 end
 function M.Move(it, hours) return M.Price(it, 0) / M.Price(it, hours) - 1 end
-function M.Note() return "These are sample prices, made up to try the app. Run the WoW Mobile Phone Charger on your computer for real ones." end
+function M.Note() return "These are sample prices, made up to try the app. Run the Charging Dock on your computer for real ones." end
 
 -- How much noise Top movers leaves out. listed, sold (a day, as the region goes) and worth (copper, before and after): at least.
 -- held: the price has to have been up for longer than the last scan, too

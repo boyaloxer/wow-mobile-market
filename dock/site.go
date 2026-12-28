@@ -2,7 +2,7 @@ package main
 
 // Umbral Market's price API: made for tools like this one, no key. https://umbralmarket.com/forever/developers
 // Its terms, as kept here: one request per auction house an hour, whole houses instead of single items, a User-Agent that
-// names the tool, "Data by Umbral Market" wherever prices show, and the data isn't passed on (every player's charger asks
+// names the tool, "Data by Umbral Market" wherever prices show, and the data isn't passed on (every player's dock asks
 // for its own).
 
 import (
@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const agent = "WoWMobilePhoneCharger/" + version + " (brings World of Warcraft addons their data)"
+const agent = "WoWMobileChargingDock/" + version + " (brings World of Warcraft addons their data)"
 
 type site struct {
 	base   string
@@ -36,7 +36,7 @@ func newSite(base string) *site {
 	home, _ := url.Parse(base)
 	return &site{base: base, count: func() {}, client: &http.Client{Timeout: 90 * time.Second, CheckRedirect: func(r *http.Request, via []*http.Request) error {
 		if r.URL.Host != home.Host || r.URL.Scheme != home.Scheme || len(via) > 3 {
-			return errors.New("Umbral Market sent the charger to another address")
+			return errors.New("Umbral Market sent the dock to another address")
 		}
 		return nil
 	}}}
@@ -63,7 +63,7 @@ func (s *site) get(path string, into any) error {
 		if n, err := strconv.Atoi(res.Header.Get("Retry-After")); err == nil && n > 0 {
 			wait = max(wait, min(time.Duration(n)*time.Second, 7*24*time.Hour))
 		}
-		return &blocked{fmt.Sprintf("Umbral Market asked the charger to wait (%d)", res.StatusCode), wait}
+		return &blocked{fmt.Sprintf("Umbral Market asked the dock to wait (%d)", res.StatusCode), wait}
 	case res.StatusCode != 200:
 		return fmt.Errorf("Umbral Market answered %d", res.StatusCode)
 	}
@@ -111,7 +111,7 @@ func columns(fields []string, need ...string) (map[string]int, error) {
 	}
 	for _, n := range need {
 		if _, ok := at[n]; !ok {
-			return nil, fmt.Errorf("Umbral Market's answer has changed (no %s): the charger needs an update", n)
+			return nil, fmt.Errorf("Umbral Market's answer has changed (no %s): the dock needs an update", n)
 		}
 	}
 	return at, nil
