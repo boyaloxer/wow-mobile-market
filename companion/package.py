@@ -8,8 +8,9 @@ ABOUT = """WoW Mobile Companion %s
 Keeps the prices in your phone's Market app up to date. You need the WoW Mobile and WoW Mobile Market addons.
 
 %s
-A page opens in your browser. Pick your region, realm type and faction there, and check the AddOns folder.
-Then restart WoW once. After that, /reload in the game brings in newer prices.
+A page opens in your browser. Check that it has the right AddOns folder.
+Then play once and log out: the companion sees which auction house is yours and gets its prices. (You can also pick it on the page.)
+Start WoW again. From then on, /reload in the game brings in newer prices.
 
 You can close the page: the companion keeps running. Open it again to get the page back. "Quit" is at the bottom of the page.
 It doesn't start by itself with your computer.

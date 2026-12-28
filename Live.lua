@@ -2,8 +2,9 @@
 -- When it is there it takes the place of the sample prices in Prices.lua. What isn't known stays unknown: no price is made up.
 local _, M = ...
 local DATA = "WoWMobile_MarketData"
-local RULES = { pvp = "PvP", normal = "PvE", rp = "Roleplay", rppvp = "Roleplay PvP" }
+local RULES = { pvp = "PvP", normal = "Normal", rp = "Roleplay", rppvp = "Roleplay PvP", hardcore = "Hardcore" }
 local HOUSE = { alliance = "Alliance", horde = "Horde", neutral = "Blackwater" }
+local function called(region, ruleset, faction) return ("%s %s %s"):format(tostring(region):upper(), RULES[ruleset] or tostring(ruleset), HOUSE[faction] or tostring(faction)) end
 
 function M.LoadLive()
 	if M.tried then return M.LIVE end
@@ -14,7 +15,12 @@ function M.LoadLive()
 	if type(D) ~= "table" or D.v ~= 2 or type(D.items) ~= "table" or not next(D.items) then return false end
 	local days, hours, at = D.days or {}, D.hours or {}, tonumber(D.at) or 0
 	M.SAMPLE, M.LIVE, M.at = false, true, at
-	M.house = ("%s %s %s"):format(tostring(D.region):upper(), RULES[D.ruleset] or tostring(D.ruleset), HOUSE[D.faction] or tostring(D.faction))
+	M.house = called(D.region, D.ruleset, D.faction)
+	-- the auction house of this character, when the prices are for another one. (Blackwater is open to both sides.)
+	local me = WoWMobile.GetServer and WoWMobile:GetServer()
+	if me and me.region and me.ruleset and me.faction and (me.region ~= D.region or me.ruleset ~= D.ruleset or me.faction ~= D.faction and D.faction ~= "neutral") then
+		M.mine = called(me.region, me.ruleset, me.faction)
+	end
 	M.items, M.byID = {}, {}
 	for id, r in pairs(D.items) do
 		if type(id) == "number" and type(r) == "table" and tonumber(r.p) then

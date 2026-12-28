@@ -1,21 +1,21 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.6", author = "WoW Mobile", start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .05, .3, .2 }, version = "0.7", author = "WoW Mobile", start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
 		app.db.watch = app.db.watch or { 13468, 12360, 14047, 13444, 7078 }
 		app.db.bells = app.db.bells or {} -- item id -> the price when it was set
 		M.Learnt = function()
-			if (app.db.live or 1) ~= (M.LIVE and 2 or 1) then -- from sample prices to real ones: alerts start over
-				app.db.live = M.LIVE and 2 or 1
+			if app.db.live ~= (M.LIVE and M.house or 1) then -- from sample prices to real ones, or to another auction house: alerts start over
+				app.db.live = M.LIVE and M.house or 1
 				for id in pairs(app.db.bells) do app.db.bells[id] = M.byID[id] and M.Price(M.byID[id], 0) or nil end
 			end
 		end
 		if next(app.db.bells) then app:After(8, M.Learn) end -- alerts need the prices; otherwise they load with the first screen
 		app:Every(60, function()
-			if not M.learnt then return end
+			if not M.learnt or M.mine then return end -- (not about an auction house that isn't yours)
 			for id, was in pairs(app.db.bells) do
 				local it = M.byID[id]
 				local now = it and M.Price(it, 0)
@@ -180,8 +180,23 @@ local function foot(s)
 	local again = s:Add(UI.Button(s.body, { text = "Load newer prices", style = "soft", onClick = function() ReloadUI() end }), 8)
 	return { text, again, Draw = function()
 		text:SetText(M.Note())
-		again:SetShown(M.LIVE and time() - M.at > 3900 and not InCombatLockdown())
+		again:SetShown(M.LIVE and (M.mine or time() - M.at > 3900) and not InCombatLockdown())
 	end }
+end
+-- at the top of a page, when the prices are for an auction house this character can't use
+local function warn(s)
+	if not M.mine then return end
+	local room = CreateFrame("Frame", nil, s.body) -- the notice and some air under it
+	local box = CreateFrame("Frame", nil, room)
+	box:SetPoint("TOPLEFT")
+	UI.Box(box, 14, "surface")
+	local head = UI.Text(box, "Not your auction house", { size = 13, weight = "bold", color = "warn", width = W - 28 })
+	head:SetPoint("TOPLEFT", box, "TOPLEFT", 14, -12)
+	local text = UI.Text(box, ("These prices are for %s. You play on %s. Type /reload, wait a few minutes for the companion, then /reload again."):format(M.house, M.mine), { size = 12, color = "sub", width = W - 28, lines = 5 })
+	text:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -5)
+	box:SetSize(W, text:GetStringHeight() + 48)
+	room:SetSize(W, box:GetHeight() + 12)
+	s:Add(room, 8)
 end
 -- a list of items that grows as it needs to: 30, then 30 more
 local function itemList(s, since)
@@ -220,6 +235,7 @@ end
 app:AddScreen("main", { title = "Top movers", build = function(body)
 	M.Learn()
 	local s = UI.Scroll(body)
+	warn(s)
 	local pick = s:Add(ranges(s.body, function(a) body.Draw(a) end), 4)
 	-- how much noise to leave out
 	local box = CreateFrame("Frame", nil, s.body)
@@ -303,6 +319,7 @@ end, onShow = function(body) app.Refresh = function() if not body.chart.pointed 
 app:AddScreen("watch", { title = "Watchlist", build = function(body)
 	M.Learn()
 	local s = UI.Scroll(body)
+	warn(s)
 	local pick = s:Add(ranges(s.body, function() body.Draw() end), 4)
 	local none = s:Paragraph("Nothing here yet. Open any item and tap its star to follow it.")
 	local list = itemList(s)
@@ -321,6 +338,7 @@ end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 app:AddScreen("item", { title = "", build = function(body)
 	M.Learn()
 	local s = UI.Scroll(body)
+	warn(s)
 	body.scroll = s
 	local headline = CreateFrame("Frame", nil, s.body)
 	headline:SetSize(W, 40)

@@ -106,7 +106,88 @@ func ready(t *testing.T, base string) *app {
 	os.WriteFile(filepath.Join(acc, "WoWMobile.lua"), []byte("WoWMobileDB = {\n[\"apps\"] = {\n[\"camera\"] = {\n[\"watch\"] = {\n1, -- [1]\n},\n},\n[\"market\"] = {\n[\"range\"] = \"1W\",\n[\"watch\"] = {\n13468, -- [1]\n99999, -- [2]\n},\n},\n},\n}\n"), 0o644)
 	a := newApp(dir, base)
 	a.set.AddOns = addons
+	a.set.House = house{"us", "pvp", "alliance"}
+	a.store = loadStore(a.storePath(), a.set.House.path())
+	a.saveSettings()
 	return a
+}
+
+// the player logs out, on this kind of character
+func (a *app) played(account, region, ruleset, faction string, at int) {
+	d := filepath.Join(filepath.Dir(filepath.Dir(a.set.AddOns)), "WTF", "Account", account, "SavedVariables")
+	os.MkdirAll(d, 0o755)
+	os.WriteFile(filepath.Join(d, "WoWMobile.lua"), []byte(fmt.Sprintf("WoWMobileDB = {\r\n[\"server\"] = {\r\n[\"region\"] = \"%s\",\r\n[\"ruleset\"] = \"%s\",\r\n[\"at\"] = %d,\r\n[\"faction\"] = \"%s\",\r\n},\r\n[\"apps\"] = {\r\n[\"other\"] = {\r\n[\"server\"] = {\r\n[\"name\"] = \"x\",\r\n},\r\n},\r\n},\r\n}\r\n", region, ruleset, at, faction)), 0o644)
+}
+
+func TestFollows(t *testing.T) {
+	f := newFake(t, 50)
+	a := ready(t, f.URL)
+	if a.follow() {
+		t.Error("nothing is known yet")
+	}
+	a.played("ME", "us", "pvp", "alliance", 100)
+	if a.follow() {
+		t.Error("the same house")
+	}
+	a.step()
+	if a.state != "" || len(a.store.Items) == 0 {
+		t.Fatal(a.why)
+	}
+	n := len(f.hits)
+	a.played("TWO", "eu", "rppvp", "horde", 200) // another account, later
+	if !a.follow() || a.set.House != (house{"eu", "rppvp", "horde"}) || len(a.store.Items) != 0 || len(a.store.Recipes) == 0 {
+		t.Error("didn't go along", a.set.House)
+	}
+	a.played("ME", "us", "pvp", "alliance", 300)
+	if !a.follow() || len(a.store.Items) == 0 {
+		t.Error("the prices it had are gone")
+	}
+	if w := a.step(); len(f.hits) != n || w > 25*time.Minute || a.state != "" {
+		t.Error("asked for the same prices twice", f.hits[n:], w)
+	}
+	b, _ := os.ReadFile(filepath.Join(a.set.AddOns, dataAddon, "Data.lua"))
+	if !strings.Contains(string(b[:300]), `ruleset = "pvp"`) {
+		t.Error("the game still has the other house")
+	}
+	a.played("ME", "us", "hardcore", "alliance", 400) // not covered
+	if a.follow() || a.view().Covered || a.view().Seen != "US Hardcore Alliance" {
+		t.Error("followed to nowhere")
+	}
+	a.played("ME", "eu", "normal", "horde", 500)
+	a.change(map[string]any{"follow": false})
+	if a.follow() || a.set.House.Region != "us" {
+		t.Error("followed though it shouldn't")
+	}
+	if a.change(map[string]any{"follow": true}); a.set.House != (house{"eu", "normal", "horde"}) {
+		t.Error("doesn't go along at once")
+	}
+}
+
+func TestNoGuess(t *testing.T) {
+	f := newFake(t, 50)
+	a := newApp(t.TempDir(), f.URL)
+	if a.step(); len(f.hits) != 0 || a.state != "choose" {
+		t.Error("read a house nobody chose", f.hits)
+	}
+	if a.change(map[string]any{"region": "eu"}) == nil {
+		t.Error("half a house")
+	}
+	if err := a.change(map[string]any{"region": "us", "ruleset": "pvp", "faction": "alliance"}); err != nil {
+		t.Error(err)
+	}
+	if a.step(); len(f.hits) == 0 || a.state != "" {
+		t.Error(a.state, a.why)
+	}
+}
+
+func TestOldPricesAreKept(t *testing.T) {
+	f := newFake(t, 50)
+	a := ready(t, f.URL)
+	a.step()
+	os.Rename(a.storePath(), filepath.Join(a.dir, "prices.dat"))
+	if b := newApp(a.dir, f.URL); len(b.store.Items) == 0 {
+		t.Error("lost")
+	}
 }
 
 func TestRound(t *testing.T) {
@@ -143,13 +224,13 @@ func TestRound(t *testing.T) {
 	}
 
 	// nothing new: one small request. An hour later: two. Never the big ones again.
-	f.hits = nil
+	f.hits, a.store.Checked = nil, 0
 	a.step()
 	if len(f.hits) != 1 {
 		t.Error("nothing new:", f.hits)
 	}
 	for h := 0; h < 30; h++ {
-		f.hits, f.updated = nil, f.updated+3600
+		f.hits, f.updated, a.store.Checked = nil, f.updated+3600, 0
 		if a.step(); len(f.hits) != 2 {
 			t.Error("an hour later:", f.hits)
 		}
@@ -166,7 +247,7 @@ func TestRound(t *testing.T) {
 		t.Error("a starred item's week:", n)
 	}
 	// the computer was off for a day: the starred item's hours are asked for again
-	f.hits, f.updated = nil, f.updated+86400
+	f.hits, f.updated, a.store.Checked = nil, f.updated+86400, 0
 	if a.step(); len(f.hits) != 3 || !strings.Contains(f.hits[2], "/history/13468") {
 		t.Error("after a gap:", f.hits)
 	}
@@ -208,7 +289,7 @@ func TestTrouble(t *testing.T) {
 	f := newFake(t, 200)
 	a := ready(t, f.URL)
 	a.step()
-	f.updated += 3600
+	f.updated, a.store.Checked = f.updated+3600, 0
 	f.answer = func(w http.ResponseWriter, r *http.Request) bool {
 		if strings.HasPrefix(r.URL.Path, "/api/forever/v1/items") {
 			fmt.Fprint(w, `{"fields":["id","something"],"rows":[]}`)

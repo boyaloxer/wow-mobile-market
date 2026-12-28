@@ -10,9 +10,11 @@ published again: every companion gets its own, so never ship a `Data.lua`.
 
 - Each hour: one small request, and the house's prices when there are new ones. Once a day: the daily history. Once a week: the
   recipes. For starred items the last week by the hour, once and again after a gap.
+- Follows the character played last: the phone writes down its region, ruleset and faction, and the game saves that on logout and
+  `/reload`. Or pick the auction house by hand. Each one's prices are kept, so going back to one doesn't ask for them again.
 - When asked to wait it waits, also after a restart. When something fails it tries again later and later.
 - Writes only the addon folder `WoWMobile_MarketData` (about 6 MB). The game loads it when the Market app is opened.
-  It reads the starred items from the phone's saved settings.
+  It reads the starred items and where you play from the phone's saved settings.
 - Its own page (http://127.0.0.1:47616) can only be reached from this computer. Settings are in
   `%AppData%\WoWMobileCompanion`, on a Mac `~/Library/Application Support/WoWMobileCompanion`.
 

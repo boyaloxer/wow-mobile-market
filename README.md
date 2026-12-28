@@ -13,6 +13,7 @@ See what's rising, follow an item's price over time, and keep a watchlist.
   price.
 - **Browse:** the auction house's own categories, and a search.
 - **Watchlist and alerts:** star the items you follow, and get a notification when a price moves.
+- **The right auction house:** it knows your region, ruleset and faction, and tells you when the prices are for another one.
 - **Details:** point at an item for the game's own tooltip.
 
 ## What you need
@@ -28,7 +29,8 @@ See what's rising, follow an item's price over time, and keep a watchlist.
 1. Install [WoW Mobile](https://github.com/boyaloxer/wow-mobile).
 2. Put this folder in `World of Warcraft/_forever_/Interface/AddOns`, next to `WoWMobile`, and name it `WoWMobile_Market`. The game
    only finds it under exactly that name, so a folder called `wow-mobile-market-main` has to be renamed.
-3. Get the companion and open it. Pick your region, realm type and faction on the page that comes up.
+3. Get the companion and open it. It follows the character you play: after you log out once, it knows which auction house is yours.
+   You can also pick it by hand on the page that comes up.
 4. Restart the game, type `/phone` and open Market.
 
 ## The companion

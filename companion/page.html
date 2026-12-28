@@ -10,13 +10,15 @@ label{display:block;font-size:14px;color:#9a9ca8;margin:16px 0 6px}label:first-c
 input[type=text]{width:100%;background:#24262e;border:1px solid #33353f;color:inherit;border-radius:10px;padding:10px 12px;font:14px "Segoe UI",system-ui,sans-serif}input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid #8b7bff;outline-offset:2px}
 select{width:100%;background:#24262e;border:1px solid #33353f;color:inherit;border-radius:10px;padding:10px 8px;font:14px "Segoe UI",system-ui,sans-serif}.three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.three label{margin-top:0}button{background:#7d6bff;color:#fff;border:0;border-radius:10px;padding:9px 16px;font:600 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}button.soft{background:#24262e;color:#f2f3f7}
 .row{display:flex;gap:10px;margin-top:16px;align-items:center}#msg{font-size:14px;color:#9a9ca8}.log{font-size:14px;color:#b9bbc6;white-space:pre-line}a{color:#a99dff}
+.tick{display:flex;gap:12px;align-items:flex-start;color:inherit;font-size:16px;margin:0 0 18px;cursor:pointer}.tick input{width:20px;height:20px;margin:2px 0 0;accent-color:#7d6bff;flex:none}.tick .sub{display:block;font-size:14px}select:disabled{opacity:.5}
 </style><main>
 <h1>WoW Mobile companion</h1><p class="sub">Keeps the prices in your phone's Market app up to date.</p>
 <div class="top" role="status"><i class="dot" id="dot"></i><div><b id="head">Starting</b><span class="sub" id="line"></span></div><button id="pause" class="soft">Pause</button></div>
 <div class="card nums"><div><b id="items">0</b><span>items with prices</span></div><div><b id="days">0</b><span>days of history</span></div><div><b id="hour">0</b><span>requests this hour</span></div></div>
 <h2>See new prices in the game</h2><div class="card">WoW reads the prices when you open the Market app. While playing, type <b>/reload</b> to get newer ones. The first time, restart WoW completely.</div>
-<h2>Settings</h2><div class="card">
-<div class="three"><div><label for="region">Region</label><select id="region"><option value="us">US</option><option value="eu">EU</option></select></div><div><label for="ruleset">Realm type</label><select id="ruleset"><option value="pvp">PvP</option><option value="normal">PvE</option><option value="rp">Roleplay</option><option value="rppvp">Roleplay PvP</option></select></div><div><label for="faction">Auction house</label><select id="faction"><option value="alliance">Alliance</option><option value="horde">Horde</option><option value="neutral">Blackwater</option></select></div></div>
+<h2>Your auction house</h2><div class="card">
+<label class="tick"><input type="checkbox" id="follow"><span><b>Follow my character</b><span class="sub" id="seen"></span></span></label>
+<div class="three"><div><label for="region">Region</label><select id="region"><option value="">Choose</option><option value="us">US</option><option value="eu">EU</option></select></div><div><label for="ruleset">Ruleset</label><select id="ruleset"><option value="">Choose</option><option value="normal">Normal</option><option value="pvp">PvP</option><option value="rp">Roleplay</option><option value="rppvp">Roleplay PvP</option></select></div><div><label for="faction">Faction</label><select id="faction"><option value="">Choose</option><option value="alliance">Alliance</option><option value="horde">Horde</option><option value="neutral">Blackwater</option></select></div></div>
 <label for="addons">AddOns folder</label><input type="text" id="addons" spellcheck="false">
 <div class="row"><button id="save">Save</button><span id="msg" role="alert"></span></div></div>
 <h2>Lately</h2><div class="card log" id="log">Nothing yet.</div>
@@ -27,15 +29,18 @@ const key="{{KEY}}",$=i=>document.getElementById(i);let v,dirty=false,gone=false
 const ago=t=>{const m=Math.round((Date.now()/1000-t)/60);return m<1?"just now":m<60?m+" min ago":m<2880?Math.round(m/60)+" h ago":Math.round(m/1440)+" days ago"}
 const inn=t=>{const s=t-Date.now()/1000;return s<5?"now":s<90?"in "+Math.round(s)+" s":s<5400?"in "+Math.round(s/60)+" min":"in "+Math.round(s/3600)+" h"}
 async function draw(){if(gone)return;try{v=await(await fetch("/state")).json()}catch{$("dot").className="dot off";$("head").textContent="Not running";$("line").textContent="Start the companion again.";return}
-const bad=v.WriteErr||v.State;$("dot").className="dot"+(v.Paused?" off":bad?" bad":"")
-$("head").textContent=v.State=="blocked"?"Asked to wait":v.Paused?"Paused":v.WriteErr?"Can't write the prices":v.State?"Having trouble":v.Busy?"Getting prices":"Running"
-$("line").textContent=v.State=="blocked"?(v.Why+". It tries again "+inn(v.Next)+"."):v.Paused?"No prices are being read.":v.WriteErr?v.WriteErr:v.State?v.Why+". Next try "+inn(v.Next)+".":(v.Prices?"Prices from "+ago(v.Prices)+". ":"")+(v.Busy?"This takes a moment.":"Next look "+inn(v.Next)+".")
+const bad=v.WriteErr||v.State&&v.State!="choose";$("dot").className="dot"+(v.Paused||v.State=="choose"?" off":bad?" bad":"")
+$("head").textContent=v.State=="blocked"?"Asked to wait":v.State=="choose"?"Which auction house is yours?":v.Paused?"Paused":v.WriteErr?"Can't write the prices":v.State?"Having trouble":v.Busy?"Getting prices":"Running"
+$("line").textContent=v.State=="choose"?"Play a character with WoW Mobile and log out, or pick it below.":v.State=="blocked"?(v.Why+". It tries again "+inn(v.Next)+"."):v.Paused?"No prices are being read.":v.WriteErr?v.WriteErr:v.State?v.Why+". Next try "+inn(v.Next)+".":v.House+". "+(v.Prices?"Prices from "+ago(v.Prices)+". ":"")+(v.Busy?"This takes a moment.":"Next look "+inn(v.Next)+".")
 $("items").textContent=v.Items.toLocaleString("en-US");$("days").textContent=v.Days;$("hour").textContent=v.Hour;$("pause").textContent=v.Paused?"Go on":"Pause"
+const auto=dirty?$("follow").checked:v.Follow;if(!dirty)$("follow").checked=v.Follow
+$("seen").textContent=!v.Seen?"Not known yet. The game tells it when you log out or type /reload with the WoW Mobile addon on. Until then, pick it here.":v.Covered?"You last played on "+v.Seen+".":"You last played on "+v.Seen+". Umbral Market has no prices for that one."
+for(const i of["region","ruleset","faction"])$(i).disabled=auto&&v.Covered
 if(!dirty)for(const[i,k]of[["region","Region"],["ruleset","Ruleset"],["faction","Faction"],["addons","AddOns"]])$(i).value=v[k]
 $("log").textContent=v.Log&&v.Log.length?v.Log.join("\n"):"Nothing yet."}
 const post=(p,b)=>fetch(p,{method:"POST",headers:{"X-Key":key},body:JSON.stringify(b||{})})
-for(const i of["region","ruleset","faction","addons"])$(i).oninput=()=>{dirty=true;$("msg").textContent=""}
-$("save").onclick=async()=>{const r=await post("/set",{region:$("region").value,ruleset:$("ruleset").value,faction:$("faction").value,addons:$("addons").value});if(r.ok){dirty=false;$("msg").textContent="Saved."}else $("msg").textContent=(await r.text()).trim();draw()}
+for(const i of["region","ruleset","faction","addons","follow"])$(i).oninput=()=>{dirty=true;$("msg").textContent="";draw()}
+$("save").onclick=async()=>{const r=await post("/set",{follow:$("follow").checked,region:$("region").value,ruleset:$("ruleset").value,faction:$("faction").value,addons:$("addons").value});if(r.ok){dirty=false;$("msg").textContent="Saved."}else $("msg").textContent=(await r.text()).trim();draw()}
 $("pause").onclick=async()=>{await post("/set",{paused:!v.Paused});draw()}
 $("quit").onclick=async()=>{await post("/quit");gone=true;$("dot").className="dot off";$("head").textContent="Closed";$("line").textContent="Start the companion again when you need it."}
 draw();setInterval(draw,3000)

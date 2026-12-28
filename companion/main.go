@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const version = "0.3"
+const version = "0.4"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -31,6 +31,11 @@ var pageHTML string
 type house struct{ Region, Ruleset, Faction string }
 
 func (h house) path() string { return h.Region + "/" + h.Ruleset + "/" + h.Faction }
+func (h house) name() string {
+	names := map[string]string{"us": "US", "eu": "EU", "kr": "KR", "tw": "TW", "cn": "CN", "pvp": "PvP", "normal": "Normal", "rp": "Roleplay", "rppvp": "Roleplay PvP", "hardcore": "Hardcore",
+		"alliance": "Alliance", "horde": "Horde", "neutral": "Blackwater"}
+	return names[h.Region] + " " + names[h.Ruleset] + " " + names[h.Faction]
+}
 func (h house) valid() bool {
 	in := func(v string, l ...string) bool {
 		for _, x := range l {
@@ -44,7 +49,8 @@ func (h house) valid() bool {
 }
 
 type settings struct {
-	House  house
+	House  house // none until it is known: nothing is read for a guess
+	Follow bool  // the house of the character played last
 	AddOns string
 	Paused bool
 	Until  int64 // we were asked to stay away until then
@@ -67,6 +73,7 @@ type app struct {
 	wrote    time.Time
 	writeErr string
 	wake     chan struct{}
+	seen     house // where the last character plays, as the game wrote it down
 }
 
 func (a *app) say(f string, v ...any) {
@@ -76,7 +83,39 @@ func (a *app) say(f string, v ...any) {
 	}
 }
 
-func (a *app) storePath() string { return filepath.Join(a.dir, "prices.dat") }
+// every house has a file of its own: going back to one doesn't ask for the same prices again
+func (a *app) storePath() string {
+	return filepath.Join(a.dir, "prices-"+strings.ReplaceAll(a.set.House.path(), "/", "-")+".dat")
+}
+
+// goes on with another house. Call it with the lock held.
+func (a *app) move(h house) {
+	a.set.House = h
+	old := a.store
+	a.store = loadStore(a.storePath(), h.path())
+	if len(a.store.Recipes) == 0 && old != nil && !a.busy { // they are the same everywhere
+		a.store.Recipes, a.store.RecipAt = old.Recipes, old.RecipAt
+	}
+	a.counted()
+	a.why, a.fails = "", 0
+	if a.state != "blocked" {
+		a.state = ""
+	}
+	a.say("Now following %s", h.name())
+}
+
+// looks where the last character plays, and goes along. The game writes it down on logout and /reload. True: it is another house.
+func (a *app) follow() bool {
+	a.Lock()
+	defer a.Unlock()
+	a.seen = readPlaying(a.set.AddOns)
+	if !a.set.Follow || !a.seen.valid() || a.seen == a.set.House {
+		return false
+	}
+	a.move(a.seen)
+	a.saveSettings()
+	return true
+}
 
 // one round: what the site has that is new. Whole houses only: the prices each hour, the daily history once a day, the
 // recipes once a week, and the last week by the hour for starred items (once, and again only after a gap).
@@ -178,6 +217,19 @@ func (a *app) step() time.Duration {
 		a.Unlock()
 		return left
 	}
+	if !a.set.House.valid() {
+		a.state = "choose"
+		a.Unlock()
+		return time.Hour
+	}
+	if a.state == "choose" {
+		a.state = ""
+	}
+	if left := time.Until(time.Unix(a.store.Checked, 0).Add(25 * time.Minute)); left > 0 && left <= 25*time.Minute { // read a moment ago: back from another house, or started again
+		a.export()
+		a.Unlock()
+		return left
+	}
 	h, s, stars := a.set.House, a.store, readStars(a.set.AddOns)
 	a.busy = true
 	a.Unlock()
@@ -187,6 +239,9 @@ func (a *app) step() time.Duration {
 	a.busy, a.last = false, time.Now()
 	if h != a.set.House { // changed meanwhile: start on the new one
 		return time.Second
+	}
+	if err == nil {
+		s.Checked = time.Now().Unix()
 	}
 	if len(s.Items) > 0 { // also when only a later part failed
 		if e := s.save(a.storePath()); e != nil {
@@ -226,13 +281,20 @@ func (a *app) export() {
 
 func (a *app) run() {
 	for {
+		a.follow()
 		wait := a.step()
 		a.Lock()
 		a.next = time.Now().Add(wait)
 		a.Unlock()
-		select {
-		case <-time.After(wait):
-		case <-a.wake:
+		for due, on := time.After(wait), true; on; {
+			select {
+			case <-due:
+				on = false
+			case <-a.wake:
+				on = false
+			case <-time.After(10 * time.Second):
+				on = !a.follow()
+			}
 		}
 	}
 }
@@ -272,11 +334,16 @@ func newApp(dir, base string) *app {
 		}
 		a.Unlock()
 	}
-	a.set = settings{House: house{"us", "pvp", "alliance"}, AddOns: findAddOns()}
+	a.set = settings{Follow: true, AddOns: findAddOns()}
 	if b, err := os.ReadFile(filepath.Join(dir, "settings.json")); err == nil {
 		s := a.set
-		if json.Unmarshal(b, &s) == nil && s.House.valid() {
+		if json.Unmarshal(b, &s) == nil && (s.House.valid() || s.House == house{}) {
 			a.set = s
+		}
+	}
+	if old := filepath.Join(dir, "prices.dat"); a.set.House.valid() { // (before 0.4 there was one file for all)
+		if _, err := os.Stat(a.storePath()); os.IsNotExist(err) {
+			os.Rename(old, a.storePath())
 		}
 	}
 	a.store = loadStore(a.storePath(), a.set.House.path())
@@ -286,11 +353,11 @@ func newApp(dir, base string) *app {
 
 // ---- the page in the browser: only this computer can reach it, and only our own page can change anything
 type view struct {
-	Version, State, Why, Region, Ruleset, Faction, AddOns, WriteErr string
-	Items, Days, Hour                                               int
-	Paused, Busy                                                    bool
-	Prices, Next                                                    int64
-	Log                                                             []string
+	Version, State, Why, Region, Ruleset, Faction, AddOns, WriteErr, House, Seen string
+	Items, Days, Hour                                                            int
+	Paused, Busy, Follow, Covered                                                bool
+	Prices, Next                                                                 int64
+	Log                                                                          []string
 }
 
 // numbers for the page, taken while the store is at rest
@@ -307,7 +374,13 @@ func (a *app) view() view {
 	a.Lock()
 	defer a.Unlock()
 	v := view{Version: version, State: a.state, Why: a.why, Region: a.set.House.Region, Ruleset: a.set.House.Ruleset, Faction: a.set.House.Faction, AddOns: a.set.AddOns, WriteErr: a.writeErr,
-		Paused: a.set.Paused, Busy: a.busy, Next: a.next.Unix(), Log: append([]string{}, a.log...), Items: counts.items, Days: counts.days, Prices: counts.updated}
+		Paused: a.set.Paused, Busy: a.busy, Next: a.next.Unix(), Log: append([]string{}, a.log...), Items: counts.items, Days: counts.days, Prices: counts.updated, Follow: a.set.Follow, Covered: a.seen.valid()}
+	if a.set.House.valid() {
+		v.House = a.set.House.name()
+	}
+	if a.seen != (house{}) {
+		v.Seen = a.seen.name()
+	}
 	for _, t := range a.reads {
 		if time.Since(t) < time.Hour {
 			v.Hour++
@@ -326,8 +399,13 @@ func (a *app) change(in map[string]any) error {
 		return old
 	}
 	h := house{text("region", a.set.House.Region), text("ruleset", a.set.House.Ruleset), text("faction", a.set.House.Faction)}
-	if !h.valid() {
-		return errors.New("there is no such auction house")
+	if v, ok := in["follow"].(bool); ok {
+		if a.set.Follow = v; v && a.seen.valid() {
+			h = a.seen
+		}
+	}
+	if !h.valid() && h != a.set.House {
+		return errors.New("pick a region, a ruleset and a faction")
 	}
 	if v, ok := in["addons"].(string); ok {
 		v = filepath.Clean(strings.Trim(strings.TrimSpace(v), `"`))
@@ -342,10 +420,7 @@ func (a *app) change(in map[string]any) error {
 		}
 	}
 	if h != a.set.House {
-		a.set.House = h
-		a.store = loadStore(a.storePath(), h.path())
-		a.counted()
-		a.say("Now following another auction house")
+		a.move(h)
 	}
 	if v, ok := in["paused"].(bool); ok {
 		a.set.Paused = v

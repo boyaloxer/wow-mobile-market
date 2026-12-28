@@ -38,6 +38,7 @@ const hoursKept = 27
 type store struct {
 	House   string
 	Updated int64 // when Blizzard published what we have
+	Checked int64 // when we last asked for newer ones
 	Items   map[int]*item
 	Days    []int64
 	Daily   map[int][]day
@@ -429,10 +430,46 @@ func starred(text string) (ids []int) {
 	return ids
 }
 
-func readStars(addons string) (ids []int) {
+// the files the game saves the phone's data in, one for each account
+func phoneData(addons string) []string {
 	files, _ := filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(addons)), "WTF", "Account", "*", "SavedVariables", "WoWMobile.lua"))
+	return files
+}
+
+var (
+	serverAt = regexp.MustCompile(`\["server"\]\s*=\s*\{([^{}]*)\}`)
+	field    = regexp.MustCompile(`\["(region|ruleset|faction|at)"\]\s*=\s*"?(\w+)"?`)
+)
+
+// where a character plays, from the phone's data, and when that was
+func playing(text string) (h house, at int64) {
+	for _, m := range serverAt.FindAllStringSubmatch(luaNote.ReplaceAllString(text, ""), -1) {
+		f := map[string]string{}
+		for _, x := range field.FindAllStringSubmatch(m[1], -1) {
+			f[x[1]] = x[2]
+		}
+		n, _ := strconv.ParseInt(f["at"], 10, 64)
+		if f["region"] != "" && f["ruleset"] != "" && f["faction"] != "" && n > at {
+			h, at = house{f["region"], f["ruleset"], f["faction"]}, n
+		}
+	}
+	return h, at
+}
+func readPlaying(addons string) (h house) { // of all accounts, the character played last
+	var last int64
+	for _, f := range phoneData(addons) {
+		if b, err := os.ReadFile(f); err == nil {
+			if x, at := playing(string(b)); at > last {
+				h, last = x, at
+			}
+		}
+	}
+	return h
+}
+
+func readStars(addons string) (ids []int) {
 	had := map[int]bool{}
-	for _, f := range files {
+	for _, f := range phoneData(addons) {
 		if b, err := os.ReadFile(f); err == nil {
 			for _, id := range starred(string(b)) {
 				if !had[id] && len(ids) < 40 {
