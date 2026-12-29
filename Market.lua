@@ -1,7 +1,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", color = { .184, .471, .4 }, version = "0.13", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", color = { .184, .471, .4 }, version = "0.14", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -58,7 +58,7 @@ local function setFace(t, it)
 end
 
 local function range() for _, r in ipairs(M.RANGES) do if r[1] == app.db.range then return r end end return M.RANGES[1] end
-local function change(now, before) local p = (now / before - 1) * 100 return p, p >= 0 and "good" or "danger" end
+local function change(now, before) local p = (now / before - 1) * 100 return p, p >= 0 and "up" or "down" end
 local function percent(p)
 	if not p then return "-" end
 	local sign, a = p >= 0 and "+" or "-", math.abs(p)
@@ -127,7 +127,7 @@ local function itemRow(parent, knob)
 		sub:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 48 + x, 13)
 		local now = M.Price(it, 0)
 		local p = M.Move(it, hours)
-		local col = not p and "sub" or p >= 0 and "good" or "danger"
+		local col = not p and "sub" or p >= 0 and "up" or "down"
 		p = p and p * 100
 		local seen = M.Back(it, hours)
 		setFace(pic, it)
@@ -187,7 +187,7 @@ local function priceChart(scroll, height, get)
 		self.since = hours < r[2] * .88 and "since " .. M.When(hours):gsub("^%a", string.lower, hours < 48 and 1 or 0) or nil
 		series = M.Series(price, hours, 83)
 		local _, col = change(series[83], series[1])
-		if self.move then col = self.move >= 0 and "good" or "danger" end
+		if self.move then col = self.move >= 0 and "up" or "down" end
 		if self.alone then col = "sub" end
 		local bars
 		if self.candles and M.Known(it, hours) >= 20 then
@@ -325,7 +325,7 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 		local now = v or chart.d.values[#chart.d.values]
 		local p, col = change(now, chart.d.values[1])
 		local m = not v and first and M.Move(first, range()[2])
-		if m then p, col = m * 100, m >= 0 and "good" or "danger" end
+		if m then p, col = m * 100, m >= 0 and "up" or "down" end
 		rise:SetText(percent(p))
 		UI.Paint(rise, "SetTextColor", col)
 		price:SetText(M.Money(now))
@@ -360,7 +360,7 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 			card:SetHeight(179 + math.max(17, name:GetStringHeight()))
 			place:SetText(kindOf(it))
 			local hours = M.Back(it, r[2])
-			chart:Set({ values = M.Series(function(h) return M.Price(it, h) end, hours, 83), color = "good", hours = hours }, fresh == true and same)
+			chart:Set({ values = M.Series(function(h) return M.Price(it, h) end, hours, 83), color = "up", hours = hours }, fresh == true and same)
 		end
 		pick:Refresh()
 		list:Set(up, fresh)
@@ -385,7 +385,7 @@ app:AddScreen("watch", { title = "Watchlist", keep = typed, returned = typeAgain
 	local none = s:Paragraph("")
 	local list = itemList(s, false, function(it)
 		if text ~= "" then
-			if watched(it) then return "check", "good", function() watch(it, false) body.Draw() end end
+			if watched(it) then return "check", "accent", function() watch(it, false) body.Draw() end end
 			return "plus", "accent", function() watch(it, true) body.Draw() end
 		elseif editing then
 			return "close", "danger", function() watch(it, false) body.Draw() end
@@ -528,7 +528,7 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 			num[7]:SetText(d.k and M.Money(d.k) or "-")
 			local gain = d.k and d.p * .95 - d.k -- the auction house keeps 5%
 			num[8]:SetText(gain and (gain < 0 and "-" or "") .. M.Money(math.abs(gain)) or "-")
-			UI.Paint(num[8], "SetTextColor", not gain and "text" or gain >= 0 and "good" or "danger")
+			UI.Paint(num[8], "SetTextColor", not gain and "text" or gain >= 0 and "up" or "down")
 		else
 			local all = M.Day(it, 0, 0, r[2])
 			for i = 0, 82 do -- the same moments the chart shows

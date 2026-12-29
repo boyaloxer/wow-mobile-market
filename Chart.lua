@@ -134,7 +134,7 @@ function M.Chart(parent, w, h, onPoint)
 			for _, q in ipairs(t) do q:SetShown(b ~= nil) end
 			if b then
 				local slot = w / #d.bars
-				local x, col = (i - .5) * slot, b.close >= b.open and "good" or "danger"
+				local x, col = (i - .5) * slot, b.close >= b.open and "up" or "down"
 				t[1]:SetSize(1.4, math.max(1, (y(b.high) - y(b.low)) * h))
 				t[1]:SetPoint("BOTTOM", plot, "BOTTOMLEFT", x, y(b.low) * h)
 				t[2]:SetSize(slot * .62, math.max(2, math.abs(y(b.close) - y(b.open)) * h))
