@@ -7,7 +7,7 @@ An addon can't go online or open your own files, so this does it and writes what
 |---|---|
 | **[Market](https://github.com/boyaloxer/wow-mobile-market)** | Your auction house's prices, once an hour. Data by [Umbral Market](https://umbralmarket.com/forever) |
 | **[Logs](https://github.com/boyaloxer/wow-mobile-logs#your-warcraft-logs-key)** | Rankings, players, guilds and fights, with your own free key. Data by [Warcraft Logs](https://www.warcraftlogs.com) |
-| **[Custom Art](https://github.com/boyaloxer/wow-mobile-custom-art#adding-your-own)** | Your own pictures and fonts, turned into what the game can show. Nothing goes online |
+| **[Custom Art](https://github.com/boyaloxer/wow-mobile-custom-art#adding-your-own)** | Your own pictures and fonts, turned into what the game can show, with glass in the colors of each picture. Nothing goes online |
 
 Leave it open while you play. The game sees new data after `/reload`, and new pictures after a restart.
 

@@ -48,6 +48,7 @@ type picture struct {
 	Weights        map[string]float64 // its files, and how large each may be drawn,
 	Scale          float64            // the least of these
 	Cyrillic       bool
+	Glass          *glassLook `json:",omitempty"` // a background: the colors that go with it (glass.go)
 	Out            struct {
 		W, H   int
 		Screen box
@@ -609,6 +610,23 @@ func (p *picture) first() string { // one of its files in the game's folder
 }
 func (p *picture) file() string { return fmt.Sprintf("%s-%d", p.ID, p.Version) }
 
+// is all of it in the game's folder?
+func (g *gallery) there(p *picture, dir string) bool {
+	files := []string{p.first()}
+	if p.Kind == "wall" {
+		if p.Glass == nil || p.Glass.Made != glassMade {
+			return false
+		}
+		files = append(files, p.file()+"g.tga", p.file()+"p.tga")
+	}
+	for _, f := range files {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // makes the files of one picture and the list anew
 func (g *gallery) give(p *picture) error {
 	p.Version++
@@ -636,7 +654,19 @@ func (g *gallery) make(p *picture) error {
 		draw.Draw(back, back.Rect, image.NewUniform(color.NRGBA{0, 0, 0, 255}), image.Point{}, draw.Src)
 		draw.Draw(back, back.Rect, img, image.Point{}, draw.Over)
 		p.Out.W, p.Out.H = p.W, p.H
-		return g.failed(writeFile(filepath.Join(dir, p.file()+".tga"), toTga(resize(back, side(p.W), side(p.H)))))
+		if err := writeFile(filepath.Join(dir, p.file()+".tga"), toTga(resize(back, side(p.W), side(p.H)))); err != nil {
+			return g.failed(err)
+		}
+		look := &glassLook{}
+		glass, page := look.make(back)
+		if err := writeFile(filepath.Join(dir, p.file()+"g.tga"), toTga(glass)); err != nil {
+			return g.failed(err)
+		}
+		if err := writeFile(filepath.Join(dir, p.file()+"p.tga"), toTga(page)); err != nil {
+			return g.failed(err)
+		}
+		p.Glass = look
+		return g.failed(nil)
 	}
 	cut, shape := p.frame(img)
 	small := resize(cut, side(p.Out.W), side(p.Out.H))
@@ -683,9 +713,14 @@ func (g *gallery) export() error {
 	var walls, frames, fonts strings.Builder
 	for _, p := range g.pics {
 		f := p.file()
-		if _, err := os.Stat(filepath.Join(dir, p.first())); err != nil { // another folder, or somebody tidied up
+		if !g.there(p, dir) { // another folder, somebody tidied up, or a picture from before there was glass
+			old := p.Kind == "wall" && p.Glass == nil
 			if g.make(p) != nil {
 				continue
+			}
+			g.save()
+			if old {
+				g.say("ok", "Made the glass for %s. Restart WoW to see it.", p.Name)
 			}
 		}
 		if p.Kind == "font" {
@@ -698,7 +733,8 @@ func (g *gallery) export() error {
 		}
 		keep[f+".tga"] = true
 		if p.Kind == "wall" {
-			fmt.Fprintf(&walls, "{id=%s,name=%s,file=%s,w=%d,h=%d},\n", luaText(p.ID), luaText(p.Name), luaText(f), p.Out.W, p.Out.H)
+			keep[f+"g.tga"], keep[f+"p.tga"] = true, true
+			fmt.Fprintf(&walls, "{id=%s,name=%s,file=%s,w=%d,h=%d,glass=%s,page=%s,look=%s},\n", luaText(p.ID), luaText(p.Name), luaText(f), p.Out.W, p.Out.H, luaText(f+"g"), luaText(f+"p"), p.Glass.lua())
 			continue
 		}
 		keep[f+"m.tga"] = true
@@ -732,8 +768,8 @@ func (g *gallery) check() {
 	dir, err := g.folder()
 	if err == nil {
 		for _, p := range g.pics {
-			if _, e := os.Stat(filepath.Join(dir, p.first())); e != nil {
-				err = e
+			if !g.there(p, dir) {
+				err = os.ErrNotExist
 			}
 		}
 		if _, e := os.Stat(filepath.Join(dir, "Data.lua")); e != nil {
