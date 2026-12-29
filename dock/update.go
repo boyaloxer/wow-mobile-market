@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // The dock updates itself: once a day it asks GitHub for the newest release. With the player's click (or by itself, if they chose that)

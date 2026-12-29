@@ -1,3 +1,5 @@
+-- Copyright (C) 2026 boyaloxer
+-- SPDX-License-Identifier: GPL-2.0-only
 -- Live: real prices, from the file the dock writes (the addon WoWMobile_MarketData, loaded when the Market app is opened).
 -- When it is there it takes the place of the sample prices in Prices.lua. What isn't known stays unknown: no price is made up.
 local _, M = ...

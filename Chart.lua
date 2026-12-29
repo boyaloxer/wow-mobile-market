@@ -1,3 +1,5 @@
+-- Copyright (C) 2026 boyaloxer
+-- SPDX-License-Identifier: GPL-2.0-only
 -- Chart: a price line with light under it, or candles. It is read by pointing at it. New data flows in from the old.
 local _, M = ...
 local UI = WoWMobile.UI

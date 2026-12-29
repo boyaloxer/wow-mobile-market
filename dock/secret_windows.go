@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // The key is kept as Windows keeps its own passwords (DPAPI): only this Windows user can read it.

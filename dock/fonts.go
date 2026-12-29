@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // The player's own fonts. The phone is laid out for the font Inter, so every other font is measured against it: how large it may be drawn

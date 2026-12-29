@@ -32,4 +32,11 @@ Prices: data by [Umbral Market](https://umbralmarket.com/forever). Every dock ge
 
 `python3 tools/test.py` runs the app in a simulated game. It needs [wow-mobile](https://github.com/boyaloxer/wow-mobile) in the folder beside this one.
 
-[GPL-2.0-only](LICENSE)
+## License
+
+Copyright (C) 2026 boyaloxer. Free software under the [GPL-2.0-only](LICENSE).
+
+Forks are welcome. The license asks you to keep the copyright notices, say what you changed, and share your version's source under the same license.
+Please also link back here and give your version a name and an icon of its own, so nobody mistakes it for this one.
+
+Not affiliated with Umbral Market or Blizzard Entertainment.

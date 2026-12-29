@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // Glass for the player's own pictures. The phone is made of clear pieces that show the background out of focus, but the game can't blur a

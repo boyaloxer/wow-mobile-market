@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // The log: what the dock did, for the player to look at and for finding out what went wrong. It is a plain text file, one line for

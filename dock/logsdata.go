@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // What the Logs app reads: Warcraft Logs' answers made small. The addon's Data.lua says what is in it.

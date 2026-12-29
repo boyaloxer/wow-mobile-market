@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // Which addons are apps for the phone: those that say in their .toc that they need WoWMobile. So anybody's app is found, not only ours.

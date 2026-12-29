@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // Warcraft Logs' API (v2), with the player's own key. https://www.warcraftlogs.com/v2-api-docs/warcraft/

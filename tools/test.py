@@ -1,3 +1,5 @@
+# Copyright (C) 2026 boyaloxer
+# SPDX-License-Identifier: GPL-2.0-only
 """Checks of Market, in the phone's simulated WoW. python3 tools/test.py [folder]: with a folder, screenshots go there.
 It needs the phone's repository (wow-mobile) beside this one, or its place in WOWMOBILE."""
 import os, sys

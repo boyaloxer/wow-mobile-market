@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // The Logs app's half of the dock: gets from Warcraft Logs what the phone asks for, and keeps the player's own page fresh.

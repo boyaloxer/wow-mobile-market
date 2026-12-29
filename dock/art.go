@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // Custom Art: the player's own pictures, made into what the game can show. The page hands them over as PNG; the originals are kept

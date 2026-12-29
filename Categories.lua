@@ -1,3 +1,5 @@
+-- Copyright (C) 2026 boyaloxer
+-- SPDX-License-Identifier: GPL-2.0-only
 -- Categories: the auction house's own tree, in its order and words (Blizzard_AuctionHouseUI/Camelot/Blizzard_AuctionData.lua).
 -- It is built here again because the game only loads its own at an auctioneer, and loading that early could break it.
 -- The names come from the game, in the player's language; the English ones are for a client that has none.

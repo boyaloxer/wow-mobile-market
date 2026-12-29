@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 // The Charging Dock (WoW Mobile Companion App): an addon can't go online, so this brings WoW Mobile's apps what they need from there. So far that is
 // auction prices from Umbral Market for the Market app, and Warcraft Logs, with the player's own key, for the Logs app.
 package main

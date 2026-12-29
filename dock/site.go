@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // Umbral Market's price API: made for tools like this one, no key. https://umbralmarket.com/forever/developers

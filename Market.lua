@@ -1,3 +1,5 @@
+-- Copyright (C) 2026 boyaloxer
+-- SPDX-License-Identifier: GPL-2.0-only
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI

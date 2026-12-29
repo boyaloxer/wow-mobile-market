@@ -1,3 +1,6 @@
+// Copyright (C) 2026 boyaloxer
+// SPDX-License-Identifier: GPL-2.0-only
+
 package main
 
 // The game's own icon, out of the game on this computer: from its .exe on Windows, from its .app on a Mac.
