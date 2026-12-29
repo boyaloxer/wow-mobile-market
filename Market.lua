@@ -1,7 +1,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.15", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.16", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -41,7 +41,8 @@ app:SetTabs({ { screen = "main", label = "Top movers", glyph = "signal" }, { scr
 local W = 328 -- how wide a page's things are: more on a tablet (each page sets it first)
 local function room(body) W = body:GetWidth() - 32 end
 local function face(parent, size) -- an item's picture, with round corners
-	local t = parent:CreateTexture(nil, "ARTWORK")
+	if UI.Icon then return UI.Icon(parent, size) end
+	local t = parent:CreateTexture(nil, "ARTWORK") -- (a phone before alpha27)
 	t:SetSize(size, size)
 	local m = parent.CreateMaskTexture and parent:CreateMaskTexture()
 	if m then
@@ -420,7 +421,7 @@ app:AddScreen("watch", { title = "Watchlist", keep = typed, returned = typeAgain
 		list:Set(l, fresh)
 		if fresh then s:ScrollTo(0, true) end
 	end
-	body.input = UI.Input(body, { hint = "Add an item", max = 40, clear = true, onChange = function(t) text = strtrim(t) if body.Draw then body.Draw(true) end end })
+	body.input = UI.Input(body, { hint = "Add an item", search = true, max = 40, clear = true, onChange = function(t) text = strtrim(t) if body.Draw then body.Draw(true) end end })
 	body.input:SetPoint("TOP", body, "TOP", 0, -4)
 end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 
@@ -553,7 +554,8 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 		num[3]:SetText(usual and M.Money(usual) or "-")
 		local p, col = nil, "text"
 		if usual then p, col = change(now, usual) end
-		num[4]:SetText(p and percent(math.abs(p)):sub(2) .. (p >= 0 and " above" or " below") or "-")
+		if p and math.abs(p) < .05 then p, col = nil, "text" num[4]:SetText("The same")
+		else num[4]:SetText(p and percent(math.abs(p)):sub(2) .. (p >= 0 and " above" or " below") or "-") end
 		UI.Paint(num[4], "SetTextColor", col)
 		under.Draw()
 		s:Layout()
@@ -640,7 +642,7 @@ app:AddScreen("browse", { title = "Browse", keep = typed, returned = typeAgain, 
 		none:SetShown(want ~= "" and #found == 0)
 		list:Set(found, fresh)
 	end
-	body.input = UI.Input(body, { hint = "Search for an item", max = 40, clear = true, onChange = function(t) text = t if body.Draw then body.Draw(true) end end })
+	body.input = UI.Input(body, { hint = "Search for an item", search = true, max = 40, clear = true, onChange = function(t) text = t if body.Draw then body.Draw(true) end end })
 	body.input:SetPoint("TOP", body, "TOP", 0, -4)
 end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 
