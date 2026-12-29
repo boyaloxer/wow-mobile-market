@@ -1,7 +1,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", color = { .184, .471, .4 }, version = "0.14", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.15", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -152,11 +152,11 @@ end
 -- a big price that follows the finger, over a chart, with the time ranges under it
 local function priceChart(scroll, height, get)
 	local box = CreateFrame("Frame", nil, scroll.body)
-	box:SetSize(W, height + 128)
-	local big = UI.Text(box, "", { size = 32, weight = "bold" })
+	box:SetSize(W, height + 140)
+	local big = UI.Text(box, "", { size = 30, weight = "bold" })
 	big:SetPoint("TOPLEFT", box, "TOPLEFT", 0, 0)
 	local move = UI.Text(box, "", { size = 14, weight = "medium" })
-	move:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -42)
+	move:SetPoint("TOPLEFT", box, "TOPLEFT", 1, -40)
 	local chart, series
 	local function head(v, ago, bar)
 		local now, first, r = v or series[#series], series[1], range()
@@ -174,10 +174,14 @@ local function priceChart(scroll, height, get)
 			UI.Paint(move, "SetTextColor", col)
 		end
 	end
-	chart = M.Chart(box, W, height, head)
-	chart:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -80)
+	local card = CreateFrame("Frame", nil, box)
+	card:SetSize(W, height + 18)
+	card:SetPoint("TOPLEFT", box, "TOPLEFT", 0, -68)
+	UI.Box(card, 20, "surface")
+	chart = M.Chart(card, W - 32, height - 48, head)
+	chart:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -34)
 	local pick = ranges(box, function() box:Draw(true) end)
-	pick:SetPoint("TOPLEFT", chart, "BOTTOMLEFT", 0, -12)
+	pick:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -14)
 	function box:Draw(animate)
 		local r = range()
 		local price, it = get()
@@ -307,7 +311,7 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 	local first
 	local card = CreateFrame("Button", nil, s.body)
 	card:SetSize(W, 196)
-	UI.Box(card, 16, "surface")
+	UI.Box(card, 20, "surface")
 	local pic = face(card, 40)
 	pic:SetPoint("TOPLEFT", card, "TOPLEFT", 14, -14)
 	tips(card, function() return first end)
@@ -320,7 +324,7 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 	local price = UI.Text(card, "", { size = 12, color = "sub", justify = "RIGHT", width = 100 })
 	price:SetPoint("TOPRIGHT", card, "TOPRIGHT", -14, -38)
 	local chart
-	chart = M.Chart(card, W - 28, 96, function(v, ago)
+	chart = M.Chart(card, W - 34, 84, function(v, ago)
 		if not chart or not chart.d then return end
 		local now = v or chart.d.values[#chart.d.values]
 		local p, col = change(now, chart.d.values[1])
@@ -330,7 +334,7 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 		UI.Paint(rise, "SetTextColor", col)
 		price:SetText(M.Money(now))
 	end)
-	chart:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 14, 14)
+	chart:SetPoint("BOTTOMLEFT", card, "BOTTOMLEFT", 16, 32)
 	card:RegisterForClicks("LeftButtonUp")
 	card:SetScript("OnClick", function() if first then app:Open("item", first) end end)
 	chart:SetScript("OnMouseUp", function() if first then app:Open("item", first) end end)
@@ -357,7 +361,7 @@ app:AddScreen("main", { title = "Top movers", build = function(body)
 			first = it
 			setFace(pic, it)
 			name:SetText(M.Name(it))
-			card:SetHeight(179 + math.max(17, name:GetStringHeight()))
+			card:SetHeight(192 + math.max(17, name:GetStringHeight()))
 			place:SetText(kindOf(it))
 			local hours = M.Back(it, r[2])
 			chart:Set({ values = M.Series(function(h) return M.Price(it, h) end, hours, 83), color = "up", hours = hours }, fresh == true and same)
@@ -428,27 +432,27 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 	warn(s)
 	body.scroll = s
 	local headline = CreateFrame("Frame", nil, s.body)
-	headline:SetSize(W, 40)
-	local pic = face(headline, 38)
-	pic:SetPoint("TOPLEFT", headline, "TOPLEFT", 0, -1)
-	local name = UI.Text(headline, "", { size = 15, weight = "bold", width = W - 136, lines = 3 })
-	name:SetPoint("TOPLEFT", headline, "TOPLEFT", 48, -2)
-	local kind = UI.Text(headline, "", { size = 12, color = "sub", width = W - 136 })
+	headline:SetSize(W, 46)
+	local pic = face(headline, 46)
+	pic:SetPoint("TOPLEFT", headline, "TOPLEFT", 0, 0)
+	local name = UI.Text(headline, "", { size = 16, weight = "bold", width = W - 156, lines = 4 })
+	name:SetPoint("TOPLEFT", headline, "TOPLEFT", 58, -4)
+	local kind = UI.Text(headline, "", { size = 13, color = "sub", width = W - 156 })
 	kind:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -4)
 	headline:EnableMouse(true)
 	tips(headline, function() return body.it end)
 	local function tool(glyph, x, fn)
-		local b = UI.IconButton(headline, { glyph = glyph, size = 34, color = "sub", background = "raised", onClick = fn })
-		b:SetPoint("TOPRIGHT", headline, "TOPRIGHT", x, -3)
+		local b = UI.IconButton(headline, { glyph = glyph, size = 42, color = "text", background = "raised", onClick = fn })
+		b:SetPoint("TOPRIGHT", headline, "TOPRIGHT", x, -2)
 		return b
 	end
 	local star, bell
 	local function marks()
-		UI.Paint(star.glyph, "SetVertexColor", watched(body.it) and "warn" or "sub")
-		UI.Paint(bell.glyph, "SetVertexColor", app.db.bells[body.it.id] and "accent" or "sub")
+		star:Lit(watched(body.it) ~= nil) -- lit: on your watchlist, or its alert is on
+		bell:Lit(app.db.bells[body.it.id] ~= nil)
 	end
 	star = tool("star", 0, function() watch(body.it, not watched(body.it)) marks() end)
-	bell = tool("bell", -42, function() 
+	bell = tool("bell", -50, function() 
 		local id = body.it.id
 		app.db.bells[id] = not app.db.bells[id] and M.Price(body.it, 0) or nil
 		marks()
@@ -456,30 +460,37 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 	 end)
 	s:Add(headline, 2)
 
-	local top = s:Add(priceChart(s, 190, function() local it = body.it return function(h) return M.Price(it, h) end, it end), 10)
+	local top = s:Add(priceChart(s, 148, function() local it = body.it return function(h) return M.Price(it, h) end, it end), 14)
 	body.top = top
-	local style = UI.Segment(top, { options = { { false, "Line" }, { true, "Candles" } }, width = 132, get = function() return top.candles or false end, set = function(v) top.candles = v top:Draw() end })
-	style:SetPoint("TOPRIGHT", top, "TOPRIGHT", 0, -2)
+	local style = UI.Segment(top, { options = { { false, "Line" }, { true, "Candles" } }, width = 148, height = 34, get = function() return top.candles or false end, set = function(v) top.candles = v top:Draw() end })
+	style:SetPoint("TOPRIGHT", top, "TOPRIGHT", 0, 0)
 
 	local few = s:Paragraph("")
 	local lh = CreateFrame("Frame", nil, s.body)
 	lh:SetSize(W, 18)
-	UI.Text(lh, "Listed", { size = 12, weight = "medium", color = "sub" }):SetPoint("LEFT")
-	local many = UI.Text(lh, "", { size = 12, color = "sub", justify = "RIGHT" })
-	many:SetPoint("RIGHT")
+	UI.Text(lh, "Listed", { size = 14, weight = "medium" }):SetPoint("LEFT", 2, 0)
+	local many = UI.Text(lh, "", { size = 13, color = "sub", justify = "RIGHT" })
+	many:SetPoint("RIGHT", -2, 0)
 	s:Add(lh, 14)
-	local bars = s:Add(M.Bars(s.body, W, 38, 41), 4)
+	local bars = s:Add(M.Bars(s.body, W, 30, 41), 6)
 
 	-- the numbers, two by two
 	local card = CreateFrame("Frame", nil, s.body)
-	card:SetSize(W, M.LIVE and 154 or 84)
-	UI.Box(card, 14, "surface")
+	card:SetSize(W, M.LIVE and 246 or 124)
+	UI.Box(card, 20, "surface")
 	local num = {}
 	for i, label in ipairs(M.LIVE and { "Lowest in 30 days", "Highest in 30 days", "Usual price", "Now against usual", "Sold a day", "Auctions that sell", "Cost to craft", "Profit from crafting" } or { "Low", "High", "Usual price", "Now against usual" }) do
-		local x, y = (i - 1) % 2 * W / 2 + 14, -math.floor((i - 1) / 2) * 35 - 10
-		UI.Text(card, label, { size = 11, color = "sub" }):SetPoint("TOPLEFT", card, "TOPLEFT", x, y)
-		num[i] = UI.Text(card, "", { size = 14, weight = "medium" })
-		num[i]:SetPoint("TOPLEFT", card, "TOPLEFT", x, y - 14)
+		local x, y = (i - 1) % 2 * W / 2 + 16, -math.floor((i - 1) / 2) * 61 - 14
+		if i % 2 == 1 and i > 1 then
+			local line = card:CreateTexture(nil, "ARTWORK")
+			line:SetTexture("Interface\\Buttons\\WHITE8X8")
+			UI.Paint(line, "SetVertexColor", "line")
+			line:SetSize(W - 32, 1)
+			line:SetPoint("TOPLEFT", card, "TOPLEFT", 16, y + 14)
+		end
+		UI.Text(card, label, { size = 13, color = "sub" }):SetPoint("TOPLEFT", card, "TOPLEFT", x, y)
+		num[i] = UI.Text(card, "", { size = 16, weight = "medium" })
+		num[i]:SetPoint("TOPLEFT", card, "TOPLEFT", x, y - 17)
 	end
 	s:Add(card, 16)
 
@@ -488,7 +499,7 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 	local tab = CreateFrame("Frame", nil, s.body)
 	local DAYS = 14
 	tab:SetSize(W, 34 + DAYS * 36)
-	UI.Box(tab, 14, "surface")
+	UI.Box(tab, 20, "surface")
 	local X = { { 14, "LEFT", 70 }, { 68, "RIGHT", 72 }, { 142, "RIGHT", 72 }, { 218, "RIGHT", 44 }, { 266, "RIGHT", 50 } }
 	for _, q in ipairs(X) do local k = W / 328 if q[2] == "RIGHT" then q[1] = (q[1] + q[3]) * k - q[3] end end
 	local function cells(y, size, color)
@@ -542,7 +553,7 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 		num[3]:SetText(usual and M.Money(usual) or "-")
 		local p, col = nil, "text"
 		if usual then p, col = change(now, usual) end
-		num[4]:SetText(percent(p))
+		num[4]:SetText(p and percent(math.abs(p)):sub(2) .. (p >= 0 and " above" or " below") or "-")
 		UI.Paint(num[4], "SetTextColor", col)
 		under.Draw()
 		s:Layout()
@@ -551,7 +562,7 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 		local it = body.it
 		body:SetTitle(kindOf(it))
 		name:SetText(M.Name(it))
-		headline:SetHeight(math.max(40, name:GetStringHeight() + 22))
+		headline:SetHeight(math.max(46, name:GetStringHeight() + 26))
 		setFace(pic, it)
 		kind:SetText(M.LIVE and "Price from " .. M.Ago(M.at) or "Sample prices")
 		-- the days that are known, newest first

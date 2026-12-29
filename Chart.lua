@@ -23,7 +23,7 @@ function M.Spark(parent, w, h)
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetSize(w, h)
 	local n, ls = 23, {}
-	for i = 1, n - 1 do ls[i] = line(f, 1.6) end
+	for i = 1, n - 1 do ls[i] = line(f, 1.4) end
 	function f:Set(v, col)
 		local lo, hi = math.huge, -math.huge
 		for i = 1, n do lo, hi = math.min(lo, v[i]), math.max(hi, v[i]) end
@@ -46,7 +46,7 @@ function M.Chart(parent, w, h, onPoint)
 	plot:SetPoint("BOTTOMLEFT", c, "BOTTOMLEFT", 0, 0)
 	plot:SetSize(w, h)
 	local lines, cols, candles, grid = {}, {}, {}, {}
-	for i = 1, N - 1 do lines[i] = line(plot, 2.2) end
+	for i = 1, N - 1 do lines[i] = line(plot, 1.7) end
 	for i = 1, w / 2 do
 		local t = plot:CreateTexture(nil, "BACKGROUND", nil, 1)
 		t:SetTexture(RAMP)
@@ -54,12 +54,12 @@ function M.Chart(parent, w, h, onPoint)
 		t:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", (i - 1) * 2, 0)
 		cols[i] = t
 	end
-	for i = 1, 3 do -- the high, the middle and the low
+	for i = 1, 3 do -- the high and the low, written over and under the line at the left, and a fine line in the middle
 		local g = plot:CreateTexture(nil, "BACKGROUND", nil, 0)
 		g:SetTexture(WHITE)
 		UI.Paint(g, "SetVertexColor", "line")
 		g:SetSize(w, 1)
-		local t = UI.Text(plot, "", { size = 10, color = "sub", justify = "RIGHT" })
+		local t = UI.Text(plot, "", { size = 11, color = "sub" })
 		grid[i] = { g, t }
 	end
 	-- pointing at it
@@ -70,7 +70,7 @@ function M.Chart(parent, w, h, onPoint)
 	local over = CreateFrame("Frame", nil, plot)
 	over:SetFrameLevel(plot:GetFrameLevel() + 2)
 	over:SetSize(1, 1)
-	local halo, dot = circle(over, 20), circle(over, 9)
+	local halo, dot = circle(over, 18), circle(over, 7)
 	local tag = UI.Text(over, "", { size = 11, weight = "medium", color = "text", justify = "CENTER" })
 	c.at = {} -- where the line is now, 0..1
 
@@ -104,14 +104,15 @@ function M.Chart(parent, w, h, onPoint)
 		for i, v in ipairs({ hi, (hi + lo) / 2, lo }) do
 			local g = grid[i]
 			g[1]:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", 0, y(v) * h)
-			g[2]:SetText(i ~= 2 and M.Money(v) or "") -- the line runs through the middle
-			g[2]:SetPoint("BOTTOMRIGHT", plot, "BOTTOMRIGHT", 0, y(v) * h + 2)
+			g[1]:SetShown(d.bars ~= nil) -- candles need something to be read against
+			g[2]:SetText(i ~= 2 and M.Money(v) or "")
+			g[2]:SetPoint(i == 1 and "BOTTOMLEFT" or "TOPLEFT", plot, i == 1 and "TOPLEFT" or "BOTTOMLEFT", 0, i == 1 and -2 or 0)
 		end
 		local to = {}
 		for i, v in ipairs(d.values) do to[i] = y(v) end
 		local from = #self.at == N and { unpack(self.at) } or to
 		for _, l in ipairs(lines) do l:SetShown(not d.bars) UI.Paint(l, "SetVertexColor", d.color) end
-		for _, t in ipairs(cols) do t:SetShown(not d.bars) UI.Paint(t, "SetVertexColor", d.color, .42) end
+		for _, t in ipairs(cols) do t:SetShown(not d.bars) UI.Paint(t, "SetVertexColor", d.color, .30) end
 		self.go = (self.go or 0) + 1
 		local mine, start = self.go, GetTime()
 		local function step()
@@ -151,6 +152,7 @@ function M.Chart(parent, w, h, onPoint)
 		self.pointed = x ~= nil
 		hair:SetShown(x ~= nil)
 		tag:SetShown(x ~= nil)
+		grid[1][2]:SetShown(x == nil) -- the time stands there now
 		local d = self.d
 		dot:SetShown(x ~= nil or not d.bars)
 		halo:SetShown(dot:IsShown())
@@ -193,18 +195,18 @@ end
 function M.Bars(parent, w, h, n)
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetSize(w, h)
-	local ts = {}
-	for i = 1, n do
-		local t = f:CreateTexture(nil, "ARTWORK")
-		t:SetTexture(WHITE)
-		t:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", (i - 1) * w / n + .8, 0)
-		UI.Paint(t, "SetVertexColor", "faint", .75)
-		ts[i] = t
+	local ts, wide = {}, w / n - 2.6
+	for i = 1, n do -- with round ends; the last one is now
+		local b = CreateFrame("Frame", nil, f)
+		b:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", (i - 1) * w / n + 1.3, 0)
+		b:SetWidth(wide)
+		UI.Box(b, math.min(2, wide / 2), i == n and "up" or "text", i == n and 1 or .3)
+		ts[i] = b
 	end
 	function f:Set(v)
 		local top = 0
 		for i = 1, n do top = math.max(top, v[i]) end
-		for i, t in ipairs(ts) do t:SetSize(w / n - 1.6, math.max(1, v[i] / top * h)) end
+		for i, b in ipairs(ts) do b:SetHeight(math.max(4, v[i] / top * h)) end
 	end
 	return f
 end
