@@ -1,62 +1,35 @@
 # WoW Mobile: Market
 
-**The auction house as a stocks app. An app for [WoW Mobile](https://github.com/boyaloxer/wow-mobile), in World of Warcraft: Forever.**
-See what's rising, follow an item's price over time, and keep a watchlist.
+The auction house as a stocks app: see what's rising, follow an item's price, keep a watchlist. An app for
+[WoW Mobile](https://github.com/boyaloxer/wow-mobile), in World of Warcraft: Forever.
 
-![Top movers, and an item's price over a week](docs/market.jpg)
+![Top movers, an item's price and the watchlist](docs/market.jpg)
 
-## What it does
-
-![The app's pages, on sample prices](docs/screens.png)
-
-- **Top movers:** the biggest price rises over a day, a week, a month or since launch. A noise filter hides odd listings and
-  things that hardly sell.
-- **Charts and history:** price as a line or candles, how many are listed, lows and highs, and how today compares with the usual
-  price.
-- **Browse:** the auction house's own categories, and a search.
-- **Watchlist and alerts:** star the items you follow, and get a notification when a price moves.
-- **The right auction house:** it knows your region, ruleset and faction, and tells you when the prices are for another one.
-- **Details:** point at an item for the game's own tooltip.
-
-## What you need
-
-| | What it is | Do you need it? |
-|---|---|---|
-| **[WoW Mobile](https://github.com/boyaloxer/wow-mobile)** | The framework this app runs on | **Yes.** Market doesn't load without it |
-| **Market** (this repository) | The app | **Yes** |
-| **[Charging Dock (WoW Mobile Companion App)](dock)** | A program for Windows and Mac (macOS 13 or newer) that brings in real prices | **For real prices, yes.** Without it you only see made-up samples |
+- **Top movers.** The biggest rises over a day, a week, a month or since launch. A filter hides odd listings and things that hardly sell.
+- **Price history.** As a line or candles, with lows, highs, how many are listed and the usual price.
+- **Browse and search.** The auction house's own categories.
+- **Watchlist and alerts.** Star an item, and hear about it when its price moves.
+- **Your auction house.** It knows your region, ruleset and faction.
 
 ## Install
 
 1. Install [WoW Mobile](https://github.com/boyaloxer/wow-mobile).
-2. Put this folder in `World of Warcraft/_forever_/Interface/AddOns`, next to `WoWMobile`, and name it `WoWMobile_Market`. The game
-   only finds it under exactly that name, so a folder called `wow-mobile-market-main` has to be renamed.
-3. Get the Charging Dock (WoW Mobile Companion App) and open it. It follows the character you play: after you log out once, it knows which auction house is yours.
-   You can also pick it by hand on the page that comes up.
-4. Restart the game, type `/phone` and open Market.
+2. Press **Code**, then **Download ZIP**. Put the folder from it in `World of Warcraft/_forever_/Interface/AddOns` and rename it to `WoWMobile_Market`.
+3. Restart the game, type `/phone` and open Market.
 
-## The Charging Dock (WoW Mobile Companion App)
+You'll see made-up sample prices until the Charging Dock brings the real ones.
 
-An addon can't go online, so the dock does it: once an hour it gets your auction house's prices and writes them where Market can
-read them. Leave it running while you play. In the game, `/reload` brings in newer prices.
+## Real prices
 
-Its code and how to build it are in [dock/](dock). The Mac version hasn't been tried on a real Mac yet.
+An addon can't go online, so a small program does it: the **[Charging Dock (WoW Mobile Companion App)](dock)**, for Windows and Mac. Once an hour it gets the
+prices of your auction house. Leave it open while you play, and type `/reload` in the game to see newer ones.
 
-**Prices: data by [Umbral Market](https://umbralmarket.com/forever).** Every player's dock fetches its own, so please don't
-share the `WoWMobile_MarketData` folder it makes.
+**It has no download yet.** Until its first release you have to [build it yourself](dock#building-it).
 
-## Working on it
+Prices: data by [Umbral Market](https://umbralmarket.com/forever). Every dock gets its own, so please don't share the `WoWMobile_MarketData` folder it makes.
 
-| | |
-|---|---|
-| `Market.lua` | The app's screens |
-| `Live.lua`, `Prices.lua` | Real prices, and the samples |
-| `Categories.lua`, `Chart.lua` | The auction house's categories, and the charts |
-| `dock/` | The program that brings the prices, in Go |
+## For developers
 
-- `python3 tools/test.py` runs the app in the phone's simulated game. It needs the phone's repository, [wow-mobile](https://github.com/boyaloxer/wow-mobile), beside this one.
-- `go test ./...` in `dock` checks the dock. `python3 dock/package.py` makes its two downloads.
-
-## License
+`python3 tools/test.py` runs the app in a simulated game. It needs [wow-mobile](https://github.com/boyaloxer/wow-mobile) in the folder beside this one.
 
 [GPL-2.0-only](LICENSE)
