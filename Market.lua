@@ -1,7 +1,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", color = { .184, .471, .4 }, version = "0.12", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", color = { .184, .471, .4 }, version = "0.13", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
