@@ -1,7 +1,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.16", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.17", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -96,35 +96,47 @@ end
 
 -- a row: picture, name, small line, price and change. A long name takes two lines and the row grows with it.
 -- knob(it) -> glyph, color, fn: a round button in front, for lists that are being changed. nil: none
+local EDGE = 14 -- from the card's side to what is on it
 local function itemRow(parent, knob)
 	local b = UI.Button(parent, { text = "", style = "plain", width = W, height = 60, onClick = function(self) app:Open("item", self.it) end })
+	b.line = b:CreateTexture(nil, "BORDER") -- between it and the one above
+	b.line:SetTexture("Interface\\Buttons\\WHITE8X8")
+	UI.Paint(b.line, "SetVertexColor", "line")
+	b.line:SetHeight(1)
+	b.line:SetPoint("TOPRIGHT", b, "TOPRIGHT", -EDGE, 0)
 	local pic = face(b, 38)
 	tips(b, function() return b.it end)
-	local name = UI.Text(b, "", { size = 14, weight = "medium", width = W - 124, lines = 3 })
+	local name = UI.Text(b, "", { size = 14, weight = "medium", width = W - 150, lines = 3 })
 	local sub = UI.Text(b, "", { size = 11, color = "sub", width = 84 })
-	local spark = M.Spark(b, W - 236, 15)
-	spark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 146, 12)
+	local spark = M.Spark(b, W - 252, 15)
+	spark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 152, 12)
 	local price = UI.Text(b, "", { size = 14, weight = "medium", justify = "RIGHT", width = 72 })
-	price:SetPoint("RIGHT", b, "RIGHT", 0, 9)
+	price:SetPoint("RIGHT", b, "RIGHT", -EDGE, 9)
 	local move = UI.Text(b, "", { size = 12, weight = "medium", justify = "RIGHT", width = 72 })
-	move:SetPoint("RIGHT", b, "RIGHT", 0, -10)
+	move:SetPoint("RIGHT", b, "RIGHT", -EDGE, -10)
 	local button
 	function b:Set(it, hours)
 		self.it = it
 		local glyph, color, fn
 		if knob then glyph, color, fn = knob(it) end
-		local x = glyph and 36 or 0
+		local x = EDGE + (glyph and 36 or 0)
 		if glyph and not button then
-			button = UI.IconButton(self, { glyph = "plus", size = 26, glyphSize = 14, color = "white", background = "accent", onClick = function() self.fn() end })
-			button:SetPoint("LEFT", self, "LEFT", 0, 0)
+			button = UI.IconButton(self, { glyph = "plus", size = 26, glyphSize = 14, color = "text", background = "raised", onClick = function() self.fn() end })
+			button:SetPoint("LEFT", self, "LEFT", EDGE - 1, 0)
 		end
 		if button then
 			button:SetShown(glyph ~= nil)
-			if glyph then button:SetGlyph(glyph) UI.Paint(button.bg, "SetVertexColor", color) self.fn = fn end
+			if glyph then
+				button:SetGlyph(glyph)
+				button:Lit(color == "accent")
+				if color ~= "accent" then UI.Paint(button.glyph, "SetVertexColor", color) end
+				self.fn = fn
+			end
 		end
 		pic:SetPoint("LEFT", self, "LEFT", x, 0)
 		name:SetPoint("TOPLEFT", self, "TOPLEFT", 48 + x, -12)
-		name:SetWidth(W - 124 - x)
+		name:SetWidth(W - 48 - 86 - x)
+		self.line:SetPoint("TOPLEFT", self, "TOPLEFT", 48 + x, 0)
 		sub:SetPoint("BOTTOMLEFT", self, "BOTTOMLEFT", 48 + x, 13)
 		local now = M.Price(it, 0)
 		local p = M.Move(it, hours)
@@ -248,28 +260,33 @@ local function warn(s)
 	local room = CreateFrame("Frame", nil, s.body) -- the notice and some air under it
 	local box = CreateFrame("Frame", nil, room)
 	box:SetPoint("TOPLEFT")
-	UI.Box(box, 14, "surface")
-	local head = UI.Text(box, "Not your auction house", { size = 13, weight = "bold", color = "warn", width = W - 28 })
-	head:SetPoint("TOPLEFT", box, "TOPLEFT", 14, -12)
-	local text = UI.Text(box, ("These prices are for %s. You play on %s. Type /reload, wait a few minutes for the Charging Dock, then /reload again."):format(M.house, M.mine), { size = 12, color = "sub", width = W - 28, lines = 5 })
+	UI.Box(box, 20, "surface")
+	local head = UI.Text(box, "Not your auction house", { size = 13, weight = "bold", color = "warn", width = W - 32 })
+	head:SetPoint("TOPLEFT", box, "TOPLEFT", 16, -14)
+	local text = UI.Text(box, ("These prices are for %s. You play on %s. Type /reload, wait a few minutes for the Charging Dock, then /reload again."):format(M.house, M.mine), { size = 12, color = "sub", width = W - 32, lines = 5 })
 	text:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -5)
-	box:SetSize(W, text:GetStringHeight() + 48)
+	box:SetSize(W, text:GetStringHeight() + 52)
 	room:SetSize(W, box:GetHeight() + 12)
 	s:Add(room, 8)
 end
 -- a list of items that grows as it needs to: 30, then 30 more
 local function itemList(s, since, knob)
 	-- which time the changes are over, where the page doesn't say
-	local note = since and s:Add(UI.Text(s.body, "", { size = 12, color = "sub", justify = "RIGHT", width = W }), 14)
+	local note = since and s:Add(UI.Text(s.body, "", { size = 12, color = "sub", justify = "RIGHT", width = W - 4 }), 14)
 	local rows, list, most = {}, {}, 30
-	local more, under
+	local more, under, tail
+	local card = CreateFrame("Frame", nil, s.body) -- they all lie on it
+	card:SetFrameLevel(s.body:GetFrameLevel())
+	UI.Box(card, 20, "surface")
 	local l = {}
 	local function draw()
 		local hours = range()[2]
 		for i = 1, math.max(#rows, math.min(#list, most)) do
 			local b, e = rows[i], i <= most and list[i]
 			if not b then
-				b = s:Add(itemRow(s.body, knob), i == 1 and 6 or 0)
+				b = s:Add(itemRow(s.body, knob), i == 1 and 16 or 0)
+				b:SetFrameLevel(card:GetFrameLevel() + 2)
+				b.line:SetShown(i > 1)
 				table.insert(s.items, #s.items - #l.after, table.remove(s.items)) -- before what stands under the list
 				rows[i] = b
 			end
@@ -277,13 +294,22 @@ local function itemList(s, since, knob)
 			if e then b:Set(e.it, hours) end
 		end
 		more:SetShown(#list > most)
+		local n = math.min(#list, most)
+		card:SetShown(n > 0)
+		tail:SetShown(n > 0)
+		if n > 0 then
+			card:SetPoint("TOPLEFT", rows[1], "TOPLEFT", 0, 4)
+			card:SetPoint("BOTTOMRIGHT", rows[n], "BOTTOMRIGHT", 0, -4)
+		end
 		under.Draw()
 		if note then note:SetShown(#list > 0) note:SetText("Change " .. range()[3]) end
 		s:Layout()
 	end
+	tail = s:Add(CreateFrame("Frame", nil, s.body), 0) -- the card's lower edge
+	tail:SetSize(W, 6)
 	more = s:Add(UI.Button(s.body, { text = "Show more", style = "soft", onClick = function() most = most + 30 draw() end }), 10)
 	under = foot(s)
-	l.after = { more, under[1], under[2] }
+	l.after = { tail, more, under[1], under[2] }
 	function l:Set(new, fresh) list = new if fresh then most = 30 end draw() end
 	return l
 end
@@ -386,18 +412,18 @@ app:AddScreen("watch", { title = "Watchlist", keep = typed, returned = typeAgain
 	area:SetSize(body:GetWidth(), body:GetHeight() - 52)
 	local s = UI.Scroll(area)
 	warn(s)
-	local pick = s:Add(ranges(s.body, function() body.Draw() end), 4)
+	local pick = s:Add(ranges(s.body, function() body.Draw() end), 10)
 	local none = s:Paragraph("")
 	local list = itemList(s, false, function(it)
 		if text ~= "" then
 			if watched(it) then return "check", "accent", function() watch(it, false) body.Draw() end end
 			return "plus", "accent", function() watch(it, true) body.Draw() end
 		elseif editing then
-			return "close", "danger", function() watch(it, false) body.Draw() end
+			return "minus", "danger", function() watch(it, false) body.Draw() end
 		end
 	end)
-	local change = UI.Button(body, { text = "Edit", style = "plain", width = 56, height = 36, size = 15, onClick = function() editing = not editing body.Draw() end })
-	change:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", -10, 6)
+	local change = UI.Button(body, { text = "Edit", style = UI.IsGlass() and "soft" or "plain", width = 62, height = 30, size = 13, onClick = function() editing = not editing body.Draw() end })
+	change:SetPoint("BOTTOMRIGHT", body, "TOPRIGHT", -16, 11)
 	change:SetFrameLevel(body:GetFrameLevel() + 20)
 	function body.Draw(fresh)
 		local l = {}
@@ -468,12 +494,14 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 
 	local few = s:Paragraph("")
 	local lh = CreateFrame("Frame", nil, s.body)
-	lh:SetSize(W, 18)
-	UI.Text(lh, "Listed", { size = 14, weight = "medium" }):SetPoint("LEFT", 2, 0)
+	lh:SetSize(W, 92)
+	UI.Box(lh, 20, "surface")
+	UI.Text(lh, "Listed", { size = 14, weight = "medium" }):SetPoint("TOPLEFT", 16, -13)
 	local many = UI.Text(lh, "", { size = 13, color = "sub", justify = "RIGHT" })
-	many:SetPoint("RIGHT", -2, 0)
+	many:SetPoint("TOPRIGHT", -16, -13)
 	s:Add(lh, 14)
-	local bars = s:Add(M.Bars(s.body, W, 30, 41), 6)
+	local bars = M.Bars(lh, W - 32, 34, 41)
+	bars:SetPoint("BOTTOMLEFT", lh, "BOTTOMLEFT", 16, 14)
 
 	-- the numbers, two by two
 	local card = CreateFrame("Frame", nil, s.body)
@@ -493,7 +521,7 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 		num[i] = UI.Text(card, "", { size = 16, weight = "medium" })
 		num[i]:SetPoint("TOPLEFT", card, "TOPLEFT", x, y - 17)
 	end
-	s:Add(card, 16)
+	s:Add(card, 14)
 
 	-- day by day
 	local dayHead = s:Heading("Price history")
@@ -501,7 +529,7 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 	local DAYS = 14
 	tab:SetSize(W, 34 + DAYS * 36)
 	UI.Box(tab, 20, "surface")
-	local X = { { 14, "LEFT", 70 }, { 68, "RIGHT", 72 }, { 142, "RIGHT", 72 }, { 218, "RIGHT", 44 }, { 266, "RIGHT", 50 } }
+	local X = { { 14, "LEFT", 70 }, { 68, "RIGHT", 72 }, { 142, "RIGHT", 72 }, { 218, "RIGHT", 44 }, { 266, "RIGHT", 48 } }
 	for _, q in ipairs(X) do local k = W / 328 if q[2] == "RIGHT" then q[1] = (q[1] + q[3]) * k - q[3] end end
 	local function cells(y, size, color)
 		local r = {}
@@ -510,6 +538,14 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 			r[i]:SetPoint("TOPLEFT", tab, "TOPLEFT", q[1], y)
 		end
 		return r
+	end
+	local lines = {}
+	for d = 1, DAYS do
+		lines[d] = tab:CreateTexture(nil, "BORDER")
+		lines[d]:SetTexture("Interface\\Buttons\\WHITE8X8")
+		UI.Paint(lines[d], "SetVertexColor", "line")
+		lines[d]:SetSize(W - 28, 1)
+		lines[d]:SetPoint("TOPLEFT", tab, "TOPLEFT", 14, -34 - (d - 1) * 36)
 	end
 	for i, t in ipairs({ "Day", "Lowest", "Usual", "Listed", "" }) do cells(-10, 11, "sub")[i]:SetText(t) end
 	local days = {}
@@ -525,6 +561,7 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 		local v = {}
 		local full = M.Known(it, hours + .1, true) >= 8
 		bars:SetShown(full)
+		lh:SetHeight(full and 92 or 44)
 		if full then
 			for i = 1, 41 do v[i] = M.Listed(it, hours * (41 - i) / 40) end
 			bars:Set(v)
@@ -577,6 +614,7 @@ app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it
 		for i, r in ipairs(days) do
 			local a, b = list[i], list[i + 1]
 			for _, c in ipairs(r) do c:SetShown(a ~= nil) end
+			lines[i]:SetShown(a ~= nil)
 			if a then
 				local p, col = nil, "sub"
 				if b then p, col = change(a.usual, b.usual) end
@@ -601,7 +639,7 @@ end })
 -- Browse: the auction house's categories, one page for each step down
 ---------------------------------------------------------------------------
 local function branchCard(s, depth)
-	local g = s:Add(UI.Group(s.body), 14)
+	local g = s:Add(UI.Group(s.body), depth == 1 and 10 or 8)
 	local rows = {}
 	function g:Fill(list)
 		for i = 1, math.max(#rows, #list) do
