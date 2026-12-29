@@ -40,6 +40,10 @@ func standAlone() bool {
 
 const canBoot = false
 
+var canUpdate = false // the page shows where to get it
+
+const updateFile = "-Mac.zip"
+
 func startWithComputer(bool) error { return nil }
 func startsWithComputer() bool     { return false }
 func keepBoot()                    {}

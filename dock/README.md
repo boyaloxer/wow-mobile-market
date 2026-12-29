@@ -72,3 +72,9 @@ the player draws the place. The originals stay in `art` beside the settings. The
 [Custom Art](https://github.com/boyaloxer/wow-mobile-custom-art) app reads. Nothing here goes online.
 
 Fonts (`.ttf`) are measured against Inter, the font the phone is laid out for (`fonts.go`): how large they may be drawn, and where their lines lie.
+
+## Releases and updates
+
+Once a day the dock asks GitHub for the newest release of `wow-mobile-charging-dock` and offers it (`update.go`). On Windows one click puts it in place;
+on a Mac it opens the download. To release: `python3 package.py`, then make a release with the tag `v` and the version, such as `v0.19`, and upload all
+three files: the two downloads and `checksums.txt`. Without `checksums.txt` nobody is offered the update.

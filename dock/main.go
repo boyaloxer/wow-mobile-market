@@ -24,7 +24,7 @@ import (
 	"time"
 )
 
-const version = "0.18"
+const version = "0.19"
 const home = "https://umbralmarket.com"
 const port = "47616"
 
@@ -63,6 +63,7 @@ type settings struct {
 	Until           int64 // we were asked to stay away until then
 	Off             bool  // no prices, please
 	Boot            bool  // start with the computer
+	AutoUpdate      bool  // new versions of the dock come without asking
 	LogsOn, LogsOff bool  // Warcraft Logs: allowed to go online; turned off
 }
 
@@ -92,6 +93,7 @@ type app struct {
 	runID    string // another one after each start: an open page then loads itself again
 	logs     *logs
 	art      *gallery
+	update   *updater
 	seen     house // where the last character plays, as the game wrote it down
 }
 
@@ -385,6 +387,7 @@ func newApp(dir, base string) *app {
 	a.counted()
 	a.logs = newLogs(a, wclHome)
 	a.art = newGallery(a, dir)
+	a.update = newUpdater(a)
 	if canBoot {
 		a.set.Boot = startsWithComputer() // as it really is
 	}
@@ -402,6 +405,8 @@ type view struct {
 	Off, Boot, CanBoot                                                                       bool
 	Logs                                                                                     logsView
 	Art                                                                                      artView
+	Update                                                                                   updateView
+	AutoUpdate                                                                               bool
 	Newest, Last                                                                             int64
 	Folder                                                                                   bool // is the AddOns folder there
 	PhoneVersion                                                                             string
@@ -431,7 +436,7 @@ func (a *app) view() view {
 	if a.set.House.valid() {
 		v.House = a.set.House.name()
 	}
-	v.Art = pics
+	v.Art, v.Update, v.AutoUpdate = pics, a.update.view(), a.set.AutoUpdate
 	v.Logs, v.Off, v.Boot, v.CanBoot = logs, a.set.Off, a.set.Boot, canBoot
 	v.Doing, v.Run, v.Made = a.doing, a.runID, a.set.Made
 	when := func(path ...string) int64 {
@@ -507,6 +512,9 @@ func (a *app) change(in map[string]any) error {
 			}
 		}
 		a.set.Paused = v
+	}
+	if v, ok := in["autoUpdate"].(bool); ok {
+		a.set.AutoUpdate = v
 	}
 	if v, ok := in["boot"].(bool); ok && canBoot {
 		if err := startWithComputer(v); err != nil {
@@ -607,6 +615,15 @@ func (a *app) handler(host, key string, quit func()) http.Handler {
 	})
 	m.HandleFunc("POST /dropkey", func(w http.ResponseWriter, r *http.Request) { a.logs.dropKey() })
 	m.HandleFunc("POST /openlog", func(w http.ResponseWriter, r *http.Request) { showFile(a.j.path) })
+	m.HandleFunc("POST /update", func(w http.ResponseWriter, r *http.Request) { // look: only see whether there is one
+		err := a.update.look()
+		if err == nil && !r.URL.Query().Has("look") {
+			err = a.update.install()
+		}
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+		}
+	})
 	m.HandleFunc("POST /quit", func(w http.ResponseWriter, r *http.Request) { quit() })
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host || r.Method != "GET" && r.Header.Get("X-Key") != key {
@@ -725,6 +742,7 @@ func main() {
 	go a.run()
 	go a.logs.run()
 	go a.art.check()
+	go a.update.run()
 	if len(os.Args) < 2 || os.Args[1] != "-quiet" { // (started with the computer: no window)
 		openBrowser("http://" + addr)
 	}

@@ -24,6 +24,10 @@ func openBrowser(u string) {
 
 const canBoot = true
 
+var canUpdate = true
+
+const updateFile = "-Windows.zip"
+
 const bootList, bootName = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, "Charging Dock"
 
 func reg(arg ...string) error {

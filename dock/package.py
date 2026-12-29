@@ -84,3 +84,7 @@ with tempfile.TemporaryDirectory() as t:
     else: print("no rcodesign: the Mac app is not signed at all, and newer Macs may call it damaged")
     files = [os.path.join(d, f) for d, _, fs in os.walk(app) for f in fs]
     pack(f"Charging-Dock-{VERSION}-Mac.zip", [(os.path.relpath(f, t), open(f, "rb").read(), 0o755 if f == main else 0o644) for f in sorted(files)] + [("Read me.txt", ABOUT % (VERSION, MAC), 0o644)])
+import hashlib
+names = sorted(n for n in os.listdir(OUT) if n.endswith(f"-{VERSION}-Windows.zip") or n.endswith(f"-{VERSION}-Mac.zip"))
+open(os.path.join(OUT, "checksums.txt"), "w", newline="\n").write("".join(f"{hashlib.sha256(open(os.path.join(OUT, n), 'rb').read()).hexdigest()}  {n}\n" for n in names))
+print("checksums.txt")
