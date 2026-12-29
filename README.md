@@ -24,7 +24,7 @@ You'll see made-up sample prices until the Charging Dock brings the real ones.
 An addon can't go online, so a small program does it: the **[Charging Dock (WoW Mobile Companion App)](https://github.com/boyaloxer/wow-mobile-charging-dock)**, for Windows and Mac. Once an hour it gets the
 prices of your auction house. Leave it open while you play, and type `/reload` in the game to see newer ones.
 
-**It has no download yet.** Until its first release you have to [build it yourself](https://github.com/boyaloxer/wow-mobile-charging-dock#building-it).
+**[Download the Charging Dock](https://github.com/boyaloxer/wow-mobile-charging-dock/releases/latest)** (Windows and Mac; the Mac build has not been tried on a real Mac).
 
 Prices: data by [Umbral Market](https://umbralmarket.com/forever). Every dock gets its own, so please don't share the `WoWMobile_MarketData` folder it makes.
 
