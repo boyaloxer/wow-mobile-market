@@ -3,7 +3,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.18", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.19", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -707,7 +707,7 @@ page("item", { title = "", keep = function(it, body) it = it or body.it return i
 				local p, col = nil, "sub"
 				if b then p, col = change(a.usual, b.usual) end
 				r[1]:SetText(M.DayName(a.d))
-				r[2]:SetText(M.Money(a.low)) r[3]:SetText(M.Money(a.usual)) r[4]:SetText(a.listed and ("%d"):format(a.listed) or "-") r[5]:SetText(percent(p))
+				r[2]:SetText(M.Money(a.low)) r[3]:SetText(M.Money(a.usual)) r[4]:SetText(a.listed and ("%d"):format(a.listed) or "-") r[5]:SetText(p and math.abs(p) >= 10 and ("%+d%%"):format(p >= 0 and p + .5 or p - .5) or percent(p)) -- (a narrow column)
 				UI.Paint(r[5], "SetTextColor", col)
 			end
 		end
