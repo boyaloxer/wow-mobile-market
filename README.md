@@ -30,7 +30,7 @@ prices of your auction house.
 
 After that, leave the dock open while you play, and type `/reload` in the game to see newer prices.
 
-**[Download the Charging Dock](https://github.com/boyaloxer/wow-mobile-charging-dock/releases/latest)** (Windows and Mac; the Mac build has not been tried on a real Mac).
+**[Download the Charging Dock](https://github.com/boyaloxer/wow-mobile-charging-dock/releases/latest)** (Windows and Mac). On a Mac, allow it under System Settings > Privacy & Security the first time.
 
 Prices: data by [Umbral Market](https://umbralmarket.com/forever). Every dock gets its own, so please don't share the `WoWMobile_MarketData` folder it makes.
 
