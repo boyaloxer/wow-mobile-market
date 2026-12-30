@@ -17,12 +17,18 @@ The auction house as a stocks app: see what's rising, follow an item's price, ke
 2. Press **Code**, then **Download ZIP**. Put the folder from it in `World of Warcraft/_forever_/Interface/AddOns` and rename it to `WoWMobile_Market`.
 3. Restart the game, type `/phone` and open Market.
 
-You'll see made-up sample prices until the Charging Dock brings the real ones.
+Until the Charging Dock has brought your prices, Market shows the steps to get them. You can also try it with made-up sample prices.
 
 ## Real prices
 
 An addon can't go online, so a small program does it: the **[Charging Dock (WoW Mobile Companion App)](https://github.com/boyaloxer/wow-mobile-charging-dock)**, for Windows and Mac. Once an hour it gets the
-prices of your auction house. Leave it open while you play, and type `/reload` in the game to see newer ones.
+prices of your auction house.
+
+1. Open the Charging Dock.
+2. Log out to the character screen once, so it knows which auction house is yours.
+3. When the dock says that your prices are ready, quit WoW and start it again. The game only finds them when it starts.
+
+After that, leave the dock open while you play, and type `/reload` in the game to see newer prices.
 
 **[Download the Charging Dock](https://github.com/boyaloxer/wow-mobile-charging-dock/releases/latest)** (Windows and Mac; the Mac build has not been tried on a real Mac).
 

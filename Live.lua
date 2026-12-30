@@ -2,17 +2,26 @@
 -- SPDX-License-Identifier: GPL-2.0-only
 -- Live: real prices, from the file the dock writes (the addon WoWMobile_MarketData, loaded when the Market app is opened).
 -- When it is there it takes the place of the sample prices in Prices.lua. What isn't known stays unknown: no price is made up.
+-- When it isn't, the app says what to do (Setup in Market.lua). Samples only show when the player asks for them.
 local _, M = ...
 local DATA = "WoWMobile_MarketData"
 local RULES = { pvp = "PvP", normal = "Normal", rp = "Roleplay", rppvp = "Roleplay PvP", hardcore = "Hardcore" }
 local HOUSE = { alliance = "Alliance", horde = "Horde", neutral = "Blackwater" }
 local function called(region, ruleset, faction) return ("%s %s %s"):format(tostring(region):upper(), RULES[ruleset] or tostring(ruleset), HOUSE[faction] or tostring(faction)) end
 
+-- has the game found the prices' addon? It looks for new ones only when it starts. nil: this client can't tell
+function M.Found()
+	local there = C_AddOns and C_AddOns.DoesAddOnExist
+	if there then return there(DATA) and true or false end
+end
 function M.LoadLive()
 	if M.tried then return M.LIVE end
 	M.tried = true
 	local load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
-	if load then pcall(load, DATA) end
+	if load then
+		local ok, loaded, why = pcall(load, DATA)
+		if ok and not loaded then M.why = why end -- "DISABLED" and the like
+	end
 	local D = rawget(_G, DATA)
 	if type(D) ~= "table" or D.v ~= 2 or type(D.items) ~= "table" or not next(D.items) then return false end
 	local days, hours, at = D.days or {}, D.hours or {}, tonumber(D.at) or 0

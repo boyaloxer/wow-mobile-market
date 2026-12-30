@@ -3,7 +3,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.17", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.18", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -11,7 +11,10 @@ local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Inte
 		-- until 0.10 a new watchlist came with five items nobody had asked for
 		if table.concat(app.db.watch, ",") == "13468,12360,14047,13444,7078" then app.db.watch = {} end
 		app.db.bells = app.db.bells or {} -- item id -> the price when it was set
+		app.db.found = M.Found() -- for the dock: it asks for a restart until this is true
 		M.Learnt = function()
+			if not M.Ready() then return end -- no prices: alerts wait for them
+			if M.LIVE then app.db.samples = nil end
 			if app.db.live ~= (M.LIVE and M.house or 1) then -- from sample prices to real ones, or to another auction house: alerts start over
 				app.db.live = M.LIVE and M.house or 1
 				for id in pairs(app.db.bells) do app.db.bells[id] = M.byID[id] and M.Price(M.byID[id], 0) or nil end
@@ -19,7 +22,7 @@ local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Inte
 		end
 		if next(app.db.bells) then app:After(8, M.Learn) end -- alerts need the prices; otherwise they load with the first screen
 		app:Every(60, function()
-			if not M.learnt or M.mine then return end -- (not about an auction house that isn't yours)
+			if not M.learnt or M.mine or not M.Ready() then return end -- (not about an auction house that isn't yours)
 			for id, was in pairs(app.db.bells) do
 				local it = M.byID[id]
 				local now = it and M.Price(it, 0)
@@ -39,6 +42,8 @@ local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Inte
 		end)
 	end })
 M.app, app.market = app, M
+-- is there anything to show? Real prices, or the samples because the player asked for them
+function M.Ready() return M.LIVE or app.db.samples == true end
 app:SetTabs({ { screen = "main", label = "Top movers", glyph = "signal" }, { screen = "browse", label = "Browse", glyph = "list" }, { screen = "watch", label = "Watchlist", glyph = "star" } })
 local W = 328 -- how wide a page's things are: more on a tablet (each page sets it first)
 local function room(body) W = body:GetWidth() - 32 end
@@ -223,8 +228,8 @@ local function priceChart(scroll, height, get)
 end
 
 -- for coming back to a page after a /reload: what was typed, and which category it was
-local function typed(_, body) return nil, body and body.input:GetText() or "" end
-local function typeAgain(body, text) if text ~= "" then body.input:SetText(text) end end
+local function typed(_, body) return nil, body and body.input and body.input:GetText() or "" end
+local function typeAgain(body, text) if text ~= "" and body.input then body.input:SetText(text) end end
 local function stepsTo(b, list, steps) -- the names on the way to it
 	for _, x in ipairs(list or M.Tree()) do
 		local way = {}
@@ -237,6 +242,7 @@ local function stepsTo(b, list, steps) -- the names on the way to it
 end
 local function follow(steps)
 	M.Learn()
+	if not M.Ready() then return nil end
 	local list, at = M.Tree(), nil
 	for _, n in ipairs(steps) do
 		at = nil
@@ -256,8 +262,24 @@ local function foot(s)
 		again:SetShown(M.LIVE and (M.mine or time() - M.at > 3900) and not InCombatLockdown())
 	end }
 end
--- at the top of a page, when the prices are for an auction house this character can't use
+-- at the top of a page, when the prices are for an auction house this character can't use, or none at all
 local function warn(s)
+	if not M.LIVE then
+		local room = CreateFrame("Frame", nil, s.body)
+		local box = CreateFrame("Frame", nil, room)
+		box:SetPoint("TOPLEFT")
+		UI.Box(box, 20, "surface")
+		local head = UI.Text(box, "Sample prices, not real ones", { size = 13, weight = "bold", color = "warn", width = W - 32, lines = 2 })
+		head:SetPoint("TOPLEFT", box, "TOPLEFT", 16, -14)
+		local text = UI.Text(box, "A few items with made-up prices, to try the app.", { size = 12, color = "sub", width = W - 32, lines = 3 })
+		text:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -5)
+		local b = UI.Button(box, { text = "Get real prices", style = "soft", width = W - 32, height = 36, size = 13, onClick = function() app:Open("setup") end })
+		b:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12)
+		box:SetSize(W, head:GetStringHeight() + text:GetStringHeight() + 82)
+		room:SetSize(W, box:GetHeight() + 12)
+		s:Add(room, 8)
+		return
+	end
 	if not M.mine then return end
 	local room = CreateFrame("Frame", nil, s.body) -- the notice and some air under it
 	local box = CreateFrame("Frame", nil, room)
@@ -271,6 +293,70 @@ local function warn(s)
 	room:SetSize(W, box:GetHeight() + 12)
 	s:Add(room, 8)
 end
+-- Without prices: what to do to get them. An addon can't see whether the dock runs, so these are all the steps. Only when the
+-- prices' addon is there and didn't load can it say what is wrong.
+local REPO = "github.com/boyaloxer/\nwow-mobile-charging-dock" -- (too long for one line)
+local function steps(parent, try)
+	local s = UI.Scroll(parent)
+	local function card(n, title, text)
+		local box = CreateFrame("Frame", nil, s.body)
+		UI.Box(box, 20, "surface")
+		local x = n and 48 or 16
+		if n then UI.Text(box, tostring(n), { size = 20, weight = "bold", color = "accent", width = 24, justify = "CENTER" }):SetPoint("TOPLEFT", box, "TOPLEFT", 14, -13) end
+		local head = UI.Text(box, title, { size = 14, weight = "bold", color = not n and "warn" or nil, width = W - x - 16, lines = 3 })
+		head:SetPoint("TOPLEFT", box, "TOPLEFT", x, -14)
+		local more = UI.Text(box, text, { size = 12, color = "sub", width = W - x - 16, lines = 8 })
+		more:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -5)
+		box:SetSize(W, head:GetStringHeight() + more:GetStringHeight() + 34)
+		s:Add(box, 10)
+	end
+	if M.Found() and M.why == "DISABLED" then
+		card(nil, "Your prices are turned off", "On the character screen open AddOns, tick \"WoW Mobile: Market prices\", and log in again.")
+	elseif M.Found() then
+		card(nil, "Your prices are here, but couldn't be read", "Make sure that Market and the Charging Dock are both the newest version, wait for the dock's next prices, then type /reload." .. (M.why and " (" .. tostring(M.why) .. ")" or ""))
+	else
+		s:Paragraph("Market has no prices yet. An addon can't go online, so a small free program on your computer gets them.")
+		card(1, "Open the Charging Dock", "Free, for Windows and Mac, from\n" .. REPO)
+		card(2, "Log out once", "To the character screen is enough. That tells the dock which auction house is yours.")
+		card(3, "Quit WoW and start it again", "Do this once the dock says that your prices are ready. The game only finds them when it starts: this first time, /reload isn't enough.")
+	end
+	if try then s:Add(UI.Button(s.body, { text = "Try it with sample prices", style = "soft", onClick = try }), 16) end
+end
+-- a page that needs prices. Without them it has the steps instead, and is built when there is something to show.
+local function page(name, def)
+	local build, onShow = def.build, def.onShow
+	local function fill(body)
+		if body.steps then body.steps:Hide() end
+		body.filled = true
+		build(body)
+	end
+	def.build = function(body)
+		M.Learn()
+		if M.Ready() then return fill(body) end
+		room(body)
+		body.steps = CreateFrame("Frame", nil, body)
+		body.steps:SetAllPoints(body)
+		body.steps:SetSize(body:GetWidth(), body:GetHeight())
+		steps(body.steps, function()
+			app.db.samples = true
+			M.Learnt()
+			def.onShow(body)
+		end)
+	end
+	def.onShow = function(body, arg)
+		if not body.filled then
+			if not M.Ready() then
+				app.Refresh = nil
+				if def.title == "" then body:SetTitle("Market") end
+				return
+			end
+			fill(body) -- the samples were turned on, here or on another page
+		end
+		onShow(body, arg)
+	end
+	app:AddScreen(name, def)
+end
+app:AddScreen("setup", { title = "Get real prices", build = function(body) room(body) steps(body) end, onShow = function() app.Refresh = nil end })
 -- a list of items that grows as it needs to: 30, then 30 more
 local function itemList(s, since, knob)
 	-- which time the changes are over, where the page doesn't say
@@ -319,7 +405,7 @@ end
 ---------------------------------------------------------------------------
 -- What rose the most
 ---------------------------------------------------------------------------
-app:AddScreen("main", { title = "Top movers", build = function(body)
+page("main", { title = "Top movers", build = function(body)
 	M.Learn()
 	room(body)
 	local s = UI.Scroll(body)
@@ -405,7 +491,7 @@ end, onShow = function(body) app.Refresh = function() if not body.chart.pointed 
 -- Watched items
 ---------------------------------------------------------------------------
 -- Typing in the field finds items to add; Edit puts a button in front of each to take it off.
-app:AddScreen("watch", { title = "Watchlist", keep = typed, returned = typeAgain, build = function(body)
+page("watch", { title = "Watchlist", keep = typed, returned = typeAgain, build = function(body)
 	M.Learn()
 	room(body)
 	local text, editing = "", false
@@ -434,7 +520,7 @@ app:AddScreen("watch", { title = "Watchlist", keep = typed, returned = typeAgain
 		if text ~= "" then
 			local want = text:lower()
 			l = M.Sorted(range()[2], "name", nil, function(it) return M.Name(it):lower():find(want, 1, true) end)
-			none:SetText("No item by that name.")
+			none:SetText(M.LIVE and "No item by that name." or "No sample item by that name. Real prices have every item in your auction house.")
 			none:SetShown(#l == 0)
 		else
 			for _, id in ipairs(app.db.watch) do if M.byID[id] then l[#l + 1] = { it = M.byID[id] } end end
@@ -454,7 +540,7 @@ app:AddScreen("watch", { title = "Watchlist", keep = typed, returned = typeAgain
 end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 
 ---------------------------------------------------------------------------
-app:AddScreen("item", { title = "", keep = function(it, body) it = it or body.it return it and it.id end, restore = function(id) M.Learn() return M.byID[id] end, build = function(body)
+page("item", { title = "", keep = function(it, body) it = it or body.it return it and it.id end, restore = function(id) M.Learn() return M.Ready() and M.byID[id] or nil end, build = function(body)
 	M.Learn()
 	room(body)
 	local s = UI.Scroll(body)
@@ -664,7 +750,7 @@ local function branchCard(s, depth)
 	return g
 end
 
-app:AddScreen("browse", { title = "Browse", keep = typed, returned = typeAgain, build = function(body)
+page("browse", { title = "Browse", keep = typed, returned = typeAgain, build = function(body)
 	M.Learn()
 	room(body)
 	local text = ""
@@ -672,7 +758,8 @@ app:AddScreen("browse", { title = "Browse", keep = typed, returned = typeAgain, 
 	area:SetPoint("TOPLEFT", body, "TOPLEFT", 0, -52)
 	area:SetSize(body:GetWidth(), body:GetHeight() - 52)
 	local s = UI.Scroll(area)
-	local none = s:Paragraph("No item by that name.")
+	warn(s)
+	local none = s:Paragraph(M.LIVE and "No item by that name." or "No sample item by that name. Real prices have every item in your auction house.")
 	local card = branchCard(s, 1)
 	local list = itemList(s, true)
 	function body.Draw(fresh)
@@ -687,7 +774,7 @@ app:AddScreen("browse", { title = "Browse", keep = typed, returned = typeAgain, 
 end, onShow = function(body) app.Refresh = body.Draw body.Draw() end })
 
 for depth = 1, 3 do
-	app:AddScreen("cat" .. depth, { title = "", keep = function(b, body) return stepsTo(b or body.node) end, restore = follow, build = function(body)
+	page("cat" .. depth, { title = "", keep = function(b, body) return stepsTo(b or body.node) end, restore = follow, build = function(body)
 		M.Learn()
 		room(body)
 		local s = UI.Scroll(body)

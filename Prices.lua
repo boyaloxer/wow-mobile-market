@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 boyaloxer
 -- SPDX-License-Identifier: GPL-2.0-only
--- Prices: SAMPLE PRICES, made up by a formula, so the app can be used before players share real ones. Only this file knows that:
+-- Prices: SAMPLE PRICES, made up by a formula, for who wants to try the app before the dock runs. Only this file knows that:
 -- the screens ask for M.items, M.Price, M.Listed, M.Day, M.Series and M.Sorted. Icons, names, categories and dates are the game's.
 local _, M = ...
 local DIR = "Interface\\AddOns\\WoWMobile_Market\\icons\\"
