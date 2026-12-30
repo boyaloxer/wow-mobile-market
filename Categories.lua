@@ -106,6 +106,9 @@ function M.Tree()
 			for i, x in ipairs(b.kids) do if x.filters[1][2] == 0 then table.insert(b.kids, table.remove(b.kids, i)) break end end
 		end
 	end
+	-- a picture for each of the big ones, in their order
+	local PIC = { "INV_Sword_04", "INV_Chest_Chain", "INV_Misc_Bag_08", "INV_Potion_54", "INV_Fabric_Linen_01", "INV_Ammo_Arrow_02", "INV_Scroll_03", "INV_Misc_Note_01", "INV_Misc_Rune_01" }
+	for i, b in ipairs(t) do b.pic = PIC[i] and "Interface\\Icons\\" .. PIC[i] end
 	M.tree = t
 	return t
 end

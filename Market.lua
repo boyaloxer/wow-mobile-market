@@ -3,7 +3,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.19", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.20", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -733,14 +733,14 @@ local function branchCard(s, depth)
 		for i = 1, math.max(#rows, #list) do
 			local b, r = list[i], rows[i]
 			if not r then
-				r = g:Row({ title = "", value = "", chevron = true, height = 48, onClick = function(self) app:Open("cat" .. depth, self.node) end })
+				r = g:Row({ picture = b.pic, title = "", value = "", chevron = true, height = 48, onClick = function(self) app:Open("cat" .. depth, self.node) end })
 				rows[i] = r
 			end
 			r.node = b
 			r:SetShown(b ~= nil)
 			if b then
 				local n = M.Count(b)
-				r:Set({ title = b.name, value = n > 0 and BreakUpLargeNumbers(n) or "" })
+				r:Set({ picture = b.pic, title = b.name, value = n > 0 and BreakUpLargeNumbers(n) or "" })
 				UI.Paint(r.title, "SetTextColor", n > 0 and "text" or "faint") -- nothing in it yet
 			end
 		end
