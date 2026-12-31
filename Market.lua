@@ -3,7 +3,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.21", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.22", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -602,7 +602,8 @@ page("item", { title = "", keep = function(it, body) it = it or body.it return i
 			local line = card:CreateTexture(nil, "ARTWORK")
 			line:SetTexture("Interface\\Buttons\\WHITE8X8")
 			UI.Paint(line, "SetVertexColor", "line")
-			line:SetSize(W - 32, 1)
+			line:SetWidth(W - 32)
+			if UI.Hair then UI.Hair(line) else line:SetHeight(1) end
 			line:SetPoint("TOPLEFT", card, "TOPLEFT", 16, y + 14)
 		end
 		UI.Text(card, label, { size = 13, color = "sub" }):SetPoint("TOPLEFT", card, "TOPLEFT", x, y)
@@ -632,7 +633,8 @@ page("item", { title = "", keep = function(it, body) it = it or body.it return i
 		lines[d] = tab:CreateTexture(nil, "BORDER")
 		lines[d]:SetTexture("Interface\\Buttons\\WHITE8X8")
 		UI.Paint(lines[d], "SetVertexColor", "line")
-		lines[d]:SetSize(W - 28, 1)
+		lines[d]:SetWidth(W - 28)
+		if UI.Hair then UI.Hair(lines[d]) else lines[d]:SetHeight(1) end
 		lines[d]:SetPoint("TOPLEFT", tab, "TOPLEFT", 14, -34 - (d - 1) * 36)
 	end
 	for i, t in ipairs({ "Day", "Lowest", "Usual", "Listed", "" }) do cells(-10, 11, "sub")[i]:SetText(t) end
