@@ -53,7 +53,7 @@ import os, math, time as T
 # Market on real prices: the file the dock writes, in the form its own tests make
 now = int(T.time()); at = now - 1200; CLS = {13468: (7, 9), 13510: (0, 3), 8838: (7, 9), 10051: (1, 0), 262890: (0, 8)}
 C = "C_AddOns=C_AddOns or {} C_AddOns.LoadAddOn=function(n) if n=='WoWMobile_MarketData' then loaded=(loaded or 0)+1 if DATA then DATA() end return true end end C_Item={GetItemInfoInstant=function(id) local c=({" + ",".join(f"[{i}]={{{a},{b}}}" for i, (a, b) in CLS.items()) + "})[id] or id>=20000 and id<30000 and {4,id%5} if c then return id,'','','',135000,c[1],c[2] end end, GetItemInventoryTypeByID=function(id) return id>=20000 and id<30000 and 1+id%10 or 0 end} "
-day0 = (now // 86400 - 47) * 86400; P = lambda ago: int(60000 * (1 + .3 * math.sin(ago / 90) + .05 * math.sin(ago / 9)))
+day0 = (at // 86400 - 47) * 86400; P = lambda ago: int(60000 * (1 + .3 * math.sin(ago / 90) + .05 * math.sin(ago / 9)))
 days = [day0 + i * 86400 for i in range(48)]; hrs = [at - h * 3600 for h in range(26, -1, -1)]; ag = lambda t: (at - t) / 3600
 row = lambda v: ",".join("" if x is None else str(x) for x in v)
 lotus = f'[13468]={{n="Black Lotus",p={P(0)},m={P(0)-300},q=666,c={(P(0)/P(24)-1)*100+12:.2f},c7=-15.5,c30=-33.9,ca=12.0,s=468.0,r=71,d="{row(P(ag(d+43200)) for d in days)}",dq="{row(500+i for i in range(48))}",dl="{row(P(ag(d+43200))-900 for d in days[17:])}",h="{row(P(ag(t)) for t in hrs)}",hq="{row(600+i for i in range(27))}"}}'
