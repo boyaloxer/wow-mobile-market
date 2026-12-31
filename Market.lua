@@ -3,7 +3,7 @@
 -- Market: what things sell for, and what they used to.
 local _, M = ...
 local UI = WoWMobile.UI
-local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.20", author = "WoW Mobile", tablet = true, start = "main",
+local app = WoWMobile:RegisterApp({ id = "market", name = "Market", icon = "Interface\\AddOns\\WoWMobile_Market\\icon", mark = "Interface\\AddOns\\WoWMobile_Market\\mark", marks = true, color = { .184, .471, .4 }, version = "0.21", author = "WoW Mobile", tablet = true, start = "main",
 	onInit = function(app)
 		if not M.NOISE[app.db.noise] then app.db.noise = 2 end
 		app.db.range = app.db.range or "1D"
@@ -109,7 +109,7 @@ local function itemRow(parent, knob)
 	b.line = b:CreateTexture(nil, "BORDER") -- between it and the one above
 	b.line:SetTexture("Interface\\Buttons\\WHITE8X8")
 	UI.Paint(b.line, "SetVertexColor", "line")
-	b.line:SetHeight(1)
+	if UI.Hair then UI.Hair(b.line) else b.line:SetHeight(1) end
 	b.line:SetPoint("TOPRIGHT", b, "TOPRIGHT", -EDGE, 0)
 	local pic = face(b, 38)
 	tips(b, function() return b.it end)
